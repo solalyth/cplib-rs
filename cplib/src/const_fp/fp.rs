@@ -60,6 +60,6 @@ impl<const P: u32> Display for Fp<P> {
 
 impl<const P: u32> Debug for Fp<P> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Fp({})", self.0)
+        write!(f, "{}", self.0)
     }
 }

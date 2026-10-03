@@ -39,19 +39,6 @@ impl LpfSieve {
             }
         }
         
-        // for n in 2..=max {
-        //     let (p, e, nx) = if table[n] & MASK == 0 {
-        //         (n, 1, 1)
-        //     } else {
-        //         (table[n] & MASK, table[n]>>16 & MASK, table[n]>>32)
-        //     };
-            
-        //     crate::epr!("{n} -> p={p}, e={e}, nx={nx}");
-        // }
-        
-        // crate::epr!("next = {:?}", (0..=max).map(|i| table[i]>>32 & MASK).collect::<Vec<_>>());
-        // crate::epr!("lpf = {:?}", (0..=max).map(|i| table[i] & MASK).collect::<Vec<_>>());
-        
         Self { primes, table }
     }
     
@@ -131,6 +118,7 @@ impl LpfSieve {
         }
     }
     
+    /// not sorted
     pub fn divisors(&self, n: usize) -> Vec<usize> {
         let mut res = vec![1];
         for (p, e) in self.fact(n) {

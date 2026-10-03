@@ -38,7 +38,6 @@ pub struct UnionFind<Op: Abelian> {
     par: Vec<usize>,
     size: Vec<usize>,
     diff: Vec<Op::T>,
-    next: Vec<usize>
 }
 
 
@@ -49,7 +48,7 @@ impl UnionFind<Xor> {
 
 impl<Op: Abelian> UnionFind<Op> {
     pub fn new(len: usize) -> Self {
-        UnionFind { par: (0..len).collect(), size: vec![1; len], diff: vec![Op::e(); len], next: (0..len).collect() }
+        UnionFind { par: (0..len).collect(), size: vec![1; len], diff: vec![Op::e(); len] }
     }
     
     pub fn clear(&mut self) {
@@ -57,7 +56,6 @@ impl<Op: Abelian> UnionFind<Op> {
             self.par[i] = i;
             self.size[i] = 1;
             self.diff[i] = Op::e();
-            self.next[i] = i;
         }
     }
     
@@ -94,8 +92,10 @@ impl<Op: Abelian> UnionFind<Op> {
         Op::sub(&self.diff[i], &self.diff[j])
     }
     
-    /// `P[i] - P[j] = w` となるよう辺を追加する。
-    /// 整合性を保てないとき `(!0, !0)` を返す。元々連結であったとき `(common_leader, !0)` を返し、非連結であったとき `(new_leader, old_leader)` を返す。
+    /// `P[i] - P[j] = w` となるよう辺を追加する。返り値 `(new, old)` はそれぞれの leader である。
+    /// 
+    /// - 整合性を保てないとき `old == !0` かつ `new == !0`
+    /// - 元々連結であったとき `old == !0`
     /// 
     /// 操作前について `size[old] <= size[new]` が保証される。
     pub fn merge(&mut self, i: usize, j: usize, mut w: Op::T) -> (usize, usize) {
@@ -106,7 +106,6 @@ impl<Op: Abelian> UnionFind<Op> {
         self.par[old] = new;
         self.diff[old] = w;
         self.size[new] += self.size[old];
-        self.next.swap(i, j);
         (new, old)
     }
     
@@ -122,12 +121,6 @@ impl<Op: Abelian> UnionFind<Op> {
         res
     }
     
-    pub fn group(&self, i: usize) -> Vec<usize> {
-        let (mut res, mut j) = (vec![i], self.next[i]);
-        while j != i { res.push(j); j = self.next[j]; }
-        res
-    }
-    
     pub fn leaders(&self) -> Vec<usize> {
         (0..self.len()).filter(|&i| self.par[i] == i).collect()
     }
@@ -135,7 +128,7 @@ impl<Op: Abelian> UnionFind<Op> {
 
 impl<Op: Abelian> Clone for UnionFind<Op> {
     fn clone(&self) -> Self {
-        Self { par: self.par.clone(), size: self.size.clone(), diff: self.diff.clone(), next: self.next.clone() }
+        Self { par: self.par.clone(), size: self.size.clone(), diff: self.diff.clone() }
     }
 }
 

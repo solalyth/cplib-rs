@@ -74,15 +74,10 @@ impl Hash {
     /// - if not `v < P*(P+1)`
     pub const fn new(v: u64) -> Hash { assert!(v < (P*(P+1)) as u64); Hash([rem(v as u128); 2]) }
     
-    /// `[A] -> [A, v]`
     pub fn push(self, v: u64) -> Hash { Hash(mul!(self.0, BASE, u64)) + Hash::new(v) }
-    
-    /// `[A, v] -> [A]`
     pub fn pop(self, v: u64) -> Hash { self-Hash::new(v) >> 1 }
     
     pub fn concat(self, r: Self, rlen: usize) -> Self { (self << rlen) + r }
-    
-    pub fn inner(&self) -> &[u64; 2] { &self.0 }
     
     pub fn prefix_fold(iter: impl IntoIterator<Item = u64>) -> Vec<Hash> {
         let (mut res, mut cur) = (vec![Hash::new(0)], Hash::new(0));
@@ -114,6 +109,7 @@ impl Shr<usize> for Hash {
 
 
 
+/// `rev = true`: `s` が逆順累積 Hash であるときに、元の文字列上での `l..r` を反転させたものを取得
 pub fn get_range(s: &[Hash], mut l: usize, mut r: usize, rev: bool) -> Hash {
     if rev { (l, r) = (s.len()-r, s.len()-l); }
     s[r] - (s[l] << r-l)

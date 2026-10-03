@@ -3,8 +3,8 @@ use std::{fmt::Debug, ops::{Index, IndexMut}};
 
 #[derive(Clone)]
 pub struct CSR<T> {
-    dat: Vec<T>,
-    idx: Vec<usize>,
+    pub(crate) dat: Vec<T>,
+    pub(crate) idx: Vec<usize>,
 }
 
 pub type Edge = CSR<usize>;
@@ -53,6 +53,11 @@ impl<T> CSR<T> {
     
     pub fn next_vec(&mut self) {
         self.idx.push(self.dat.len());
+    }
+    
+    pub fn internal_push(&mut self, i: usize, v: T) {
+        self.dat[self.idx[i+1]] = v;
+        self.idx[i+1] += 1;
     }
     
     pub fn sort(&mut self) where T: Ord {

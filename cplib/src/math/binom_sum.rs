@@ -17,7 +17,7 @@ impl BinomSum {
         if l >= r { return 0; }
         let p = O.MOD();
         while self.n < n {
-            self.s = p + 2*self.s + O.C(self.n, self.l.wrapping_sub(1)) - O.C(self.n, self.r.wrapping_sub(1));
+            self.s = 2*self.s + O.C(self.n, self.l.wrapping_sub(1)) + p - O.C(self.n, self.r.wrapping_sub(1));
             self.s %= p;
             self.n += 1;
         }
@@ -29,7 +29,7 @@ impl BinomSum {
         }
         while l < self.l {
             self.l -= 1;
-            self.s += O.C(self.n, self.l)%p;
+            self.s += O.C(self.n, self.l);
         }
         while self.r < r {
             self.s += O.C(self.n, self.r);

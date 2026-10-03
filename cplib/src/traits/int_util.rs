@@ -1,5 +1,5 @@
-// pub fn floor<T: IntUtil>(l: T, r: T) -> T { l.floor(r).0 }
-// pub fn floor_rem<T: IntUtil>(l: T, r: T) -> T { l.floor(r).1 }
+pub fn floor<T: IntUtil>(l: T, r: T) -> T { l.floor(r).0 }
+pub fn floor_rem<T: IntUtil>(l: T, r: T) -> T { l.floor(r).1 }
 pub fn ceil<T: IntUtil>(l: T, r: T) -> T { l.ceil(r).0 }
 pub fn ceil_rem<T: IntUtil>(l: T, r: T) -> T { l.ceil(r).1 }
 
@@ -7,7 +7,10 @@ pub fn ceil_rem<T: IntUtil>(l: T, r: T) -> T { l.ceil(r).1 }
 pub trait IntUtil: Sized {
     fn floor(self, rhs: Self) -> (Self, Self);
     fn ceil(self, rhs: Self) -> (Self, Self);
-    fn width(self) -> Option<usize>;
+    fn width(self) -> usize { unimplemented!() }
+    fn test(self, _: usize) -> bool { unimplemented!() }
+    fn rev(self, _: usize) -> Self { unimplemented!() }
+    fn mask(self, _: usize) -> Self { unimplemented!() }
 }
 
 macro_rules! int {
@@ -24,8 +27,6 @@ macro_rules! int {
                 let (q, r) = (self/rhs, self%rhs);
                 if 0 < r { (q+1, rhs-r) } else { (q, -r) }
             }
-            
-            fn width(self) -> Option<usize> { unimplemented!() }
         }
     )+};
 }
@@ -44,7 +45,10 @@ macro_rules! uint {
                 (q, q*rhs-self)
             }
             
-            fn width(self) -> Option<usize> { if self == 0 {None} else {Some((Self::BITS-self.leading_zeros()-1) as usize)} }
+            fn width(self) -> usize { if self == 0 {0} else {self.ilog2() as usize+1} }
+            fn test(self, n: usize) -> bool { n < <$t>::BITS as usize && self>>n&1 == 1 }
+            fn rev(self, n: usize) -> Self { self.reverse_bits() >> <$t>::BITS as usize-n }
+            fn mask(self, n: usize) -> Self { self & ((1<<n)-1) }
         }
     )+};
 }

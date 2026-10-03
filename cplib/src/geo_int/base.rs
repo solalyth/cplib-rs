@@ -1,3 +1,7 @@
+//! # Memo
+//! 
+//! - ピックの定理 ... 2*三角形の面積 = 2*内部の格子点 + 境界の格子点 - 1
+
 use std::ops::{Add, Mul, Sub};
 
 type Int = i64;
@@ -38,9 +42,9 @@ impl Point {
     }
     
     /// `PQ` に対する `PR` の向き。時計, 直線上, 反時計の順番に `(-1, 0, 1)` を返す。
-    pub fn ccw(self: Self, p: Self, q: Self) -> Int {
-        assert!(self != p);
-        (p-self).cross(q-self).signum()
+    pub fn ccw(self: Self, q: Self, r: Self) -> Int {
+        assert!(self != q);
+        (q-self).cross(r-self).signum()
     }
 }
 

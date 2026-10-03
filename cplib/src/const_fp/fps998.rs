@@ -125,15 +125,40 @@ fn inv(f: &[Fp], log: usize) -> Vec<Fp> {
         fft_inplace(&mut f, d+1, false);
         for i in 0..1<<d+1 { f[i] = f[i] * g[i]; }
         fft_inplace(&mut f, d+1, true);
-        for i in 0..1<<d { f[i] = f[i] + cur[i]; }
         for x in &mut f { *x = -*x; }
+        for i in 0..1<<d { f[i] = f[i] + cur[i]; }
         cur = f;
     }
     
     cur
 }
 
+// #[cfg(test)]
+// mod tests {
+//     use super::*;
 
+//     fn naive_inv(f: &[Fp], n: usize) -> Vec<Fp> {
+//         let mut res = vec![Fp::new(0); n];
+//         res[0] = f[0].inv();
+//         for i in 1..n {
+//             let mut s = Fp::new(0);
+//             for j in 1..=i.min(f.len()-1) {
+//                 s = s + res[i-j] * f[j];
+//             }
+//             res[i] = -s * f[0].inv();
+//         }
+//         res
+//     }
+
+//     #[test]
+//     fn inv_matches_naive() {
+//         let f = vec![Fp::new(3), Fp::new(5), Fp::new(7), Fp::new(11), Fp::new(13)];
+//         let n = 8;
+//         let got = f.as_slice().fps_inv(n);
+//         let want = naive_inv(&f, n);
+//         assert_eq!(got, want);
+//     }
+// }
 
 pub fn bostan_mori(mut f: Vec<Fp>, mut g: Vec<Fp>, mut n: usize) -> Fp {
     let mut h = vec![Fp::new(0); g.len()];

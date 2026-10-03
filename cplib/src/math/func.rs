@@ -119,15 +119,15 @@ macro_rules! modpow {
 
 
 
-pub fn into_ary(mut n: u64, base: u64) -> Vec<u64> {
+pub fn into_ary(mut n: usize, base: usize) -> Vec<usize> {
     let mut res = vec![];
     while n != 0 { res.push(n%base); n /= base; }
     res
 }
 
-pub fn from_ary(d: &[u64], base: u64) -> u64 {
+pub fn from_ary(d: &[usize], base: usize) -> usize {
     let mut res = 0;
-    for &d in d { res = res*base + d; }
+    for &d in d.iter().rev() { res = res*base + d; }
     res
 }
 

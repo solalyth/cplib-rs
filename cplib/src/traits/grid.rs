@@ -6,7 +6,7 @@ pub trait Grid: Copy + Default {
     fn add(self, rhs: [i64; 2]) -> Self;
     
     fn add_char(self, c: char, n: i64) -> Self {
-        let mut d = Self::AROUND[match c { 'L' => 2, 'R' => 3, 'U' => 1, 'D' => 0, _ => unreachable!() }];
+        let mut d = Self::AROUND[match c { 'L' => 0, 'R' => 1, 'U' => 2, 'D' => 3, _ => unreachable!() }];
         d[0] *= n; d[1] *= n;
         self.add(d)
     }

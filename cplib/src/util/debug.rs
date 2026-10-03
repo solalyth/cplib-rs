@@ -87,7 +87,7 @@ macro_rules! table {
 macro_rules! print_bits {
     ($x:expr, $n:expr) => {
         let mut s = String::new();
-        assert!($n%4 == 0 && ($x as u64) < (1<<$n));
+        assert!($n%4 == 0 && ($x as u128) < (1<<$n));
         for i in 0..$n {
             if i%4 == 0 { s.push('_'); }
             s.push(if $x>>i & 1 == 0 {'0'} else {'1'});

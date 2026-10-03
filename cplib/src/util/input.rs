@@ -1,6 +1,6 @@
 use crate::cplib::util::global::Global;
 
-static ITER: Global<std::str::SplitWhitespace<'static>> = Global::new();
+static ITER: Global<std::str::SplitWhitespace<'static>> = Global::uninit();
 
 fn next<T: std::str::FromStr>() -> T {
     loop {
@@ -49,9 +49,9 @@ impl Scan {
     pub fn vi64(n: usize) -> Vec<i64> { Scan::vec(n) }
 }
 
-#[macro_export]
-macro_rules! VEC {
-    ($t:ty; $n:expr) => {
-        Scan::vec::<$t>($n)
-    };
-}
+// #[macro_export]
+// macro_rules! VEC {
+//     ($t:ty; $n:expr) => {
+//         Scan::vec::<$t>($n)
+//     };
+// }

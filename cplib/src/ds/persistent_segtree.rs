@@ -1,5 +1,3 @@
-use std::ops::RangeBounds;
-use crate::cplib::util::func::to_bounds;
 use std::fmt::Debug;
 
 /// Operator for [`PersistentSegtree`]
@@ -113,9 +111,9 @@ impl<Op: PersistentSegtreeOp> PersistentSegtree<Op> {
         }
     }
     
-    pub fn fold(&mut self, root: usize, range: impl RangeBounds<usize>) -> Op::Value {
-        let [l, r] = to_bounds(range, self.len());
-        if r == 0 { return Op::id_value(); }
+    pub fn fold(&mut self, root: usize, l: usize, mut r: usize) -> Op::Value {
+        r = r.min(self.len());
+        if r <= l { return Op::id_value(); }
         self._fold(root, l, r, self.depth-1)
     }
     
@@ -144,9 +142,9 @@ impl<Op: PersistentSegtreeOp> PersistentSegtree<Op> {
         }
     }
     
-    pub fn apply(&mut self, root: usize, range: impl RangeBounds<usize>, lazy: Op::Lazy) -> usize {
-        let [l, r] = to_bounds(range, self.len());
-        if r == 0 { return root; }
+    pub fn apply(&mut self, root: usize, l: usize, mut r: usize, lazy: Op::Lazy) -> usize {
+        r = r.min(self.len());
+        if r <= l { return root; }
         self._apply(root, l, r, self.depth-1, &lazy)
     }
 }

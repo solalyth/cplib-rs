@@ -42,6 +42,7 @@ impl Buffer {
 }
 
 
+// `out << x` で type annotation needed になっちゃうので out, out_usp で分ける
 #[derive(Clone, Copy)]
 pub struct out;
 pub struct out_usp;
@@ -63,36 +64,21 @@ impl out {
             BUFFER.endp = endp;
         }
     }
-    pub fn print() { unsafe { BUFFER.print(); } }
     
-    // pub fn space() { unsafe { if BUFFER.prev == Previous::NoSpace { BUFFER.prev = Previous::Space; } } }
-    
-    fn push<T: Primitive>(v: &T) {
-        unsafe {
-            BUFFER.space(true);
-            v.fmt(&mut BUFFER.buf);
-        }
+    pub fn print() {
+        unsafe { BUFFER.print(); }
     }
     
-    pub fn sp() {
-        unsafe {
-            BUFFER.prev = Previous::Space;
-        }
-    }
+    // pub fn sp() {
+    //     unsafe {
+    //         BUFFER.prev = Previous::Space;
+    //     }
+    // }
     
     pub fn ln() {
         unsafe {
             BUFFER.buf.push('\n');
             BUFFER.prev = Previous::LineHead;
-        }
-    }
-}
-
-impl out_usp {
-    fn push<T: Primitive>(v: &T) {
-        unsafe {
-            BUFFER.space(false);
-            v.fmt(&mut BUFFER.buf);
         }
     }
 }
@@ -106,7 +92,15 @@ impl Not for out {
 
 /// implement `Shl<Primitive>, Shl<end>` for `end, end_usp`
 macro_rules! impl_outs {
-    ($($t:ty),+) => { $(
+    ($($t:ty, $f:expr);+) => { $(
+        impl $t {
+            fn push<T: Primitive>(v: &T) {
+                unsafe {
+                    BUFFER.space($f);
+                    v.fmt(&mut BUFFER.buf);
+                }
+            }
+        }
         impl<T: Primitive> Shl<T> for $t {
             type Output = Self;
             fn shl(self, rhs: T) -> Self::Output {
@@ -129,7 +123,7 @@ macro_rules! impl_outs {
         }
     )+ };
 }
-impl_outs!(out, out_usp);
+impl_outs!(out, true; out_usp, false);
 
 
 
@@ -155,19 +149,20 @@ trait Primitive {
 }
 
 macro_rules! impl_primitive {
-    ($($t:ty),+) => { $(
+    ($($t:ty),+) => {
+        $(impl_primitive!(@$t); impl_primitive!(@&$t);)+
+    };
+    (@$t:ty) => {
         impl Primitive for $t {
-            fn fmt(&self, buf: &mut String) {
-                write!(buf, "{self}").ok();
-            }
+            fn fmt(&self, buf: &mut String) { write!(buf, "{self}").ok(); }
         }
-    )+ }
+    }
 }
-impl_primitive!(char, u32, u64, u128, usize, i32, i64, i128, f32, f64, &str, &String, String);
+impl_primitive!(char, u32, u64, u128, usize, i32, i64, i128, f32, f64, &str, String);
 
-impl Primitive for u8 {
-    fn fmt(&self, buf: &mut String) { buf.push(*self as char); }
-}
+// impl Primitive for u8 {
+//     fn fmt(&self, buf: &mut String) { buf.push(*self as char); }
+// }
 
 impl Primitive for bool {
     fn fmt(&self, buf: &mut String) { *buf += if *self { "Yes" } else { "No" }; }

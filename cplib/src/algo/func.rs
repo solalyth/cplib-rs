@@ -14,15 +14,14 @@ pub fn prev_permutation<T: Ord>(v: &mut [T]) -> bool {
     true
 }
 
-pub fn run_length<T: Eq>(iter: impl IntoIterator<Item = T>) -> Vec<(T, usize)> {
-let mut res = vec![];
+pub fn run_length<T: PartialEq>(iter: impl IntoIterator<Item = T>) -> Vec<(T, usize)> {
+    let mut res = vec![];
     for t in iter {
         let Some(l) = res.last_mut() else { res.push((t, 1)); continue; };
         if t == l.0 { l.1 += 1; } else { res.push((t, 1)); }
     }
     res
 }
-
 
 /// `prefix[i] = fold(0..i)`
 pub fn prefix_fold<T, U>(iter: impl IntoIterator<Item = U>, init: T, mut f: impl FnMut(&T, U) -> T) -> Vec<T> {

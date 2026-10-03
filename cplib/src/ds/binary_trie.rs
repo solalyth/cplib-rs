@@ -28,8 +28,7 @@ impl<const B: usize> BinaryTrie<B> {
         self.cnt[p] += n;
     }
     
-    pub fn count(&self, mut x: usize, xor: usize) -> i64 {
-        x ^= xor;
+    pub fn count(&self, x: usize) -> i64 {
         let mut p = 0;
         for i in (0..B).rev() {
             let c = 2*p + (x>>i & 1);

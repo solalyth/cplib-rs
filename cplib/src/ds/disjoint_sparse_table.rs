@@ -1,11 +1,7 @@
-/// Operator for [`DST`]
 pub trait DSTOp: Sized {
     type Value: Clone;
     
-    /// `Value` の単位元を返す。
     fn id_value() -> Self::Value;
-    
-    /// `Value` の積を返す。
     fn prod_value(lhs: &Self::Value, rhs: &Self::Value) -> Self::Value;
     
     fn dst_new(base: Vec<Self::Value>) -> DST<Self> { DST::new(base) }
@@ -19,9 +15,9 @@ pub struct DST<Op: DSTOp> {
 }
 
 impl<Op: DSTOp> DST<Op> {
-    pub fn new(mut base: Vec<Op::Value>) -> Self {
-        let dep = (base.len().max(2)-1).ilog2() as usize + 1; // ceil(log2)
-        base.resize(1<<dep, Op::id_value());
+    pub fn new(mut dat: Vec<Op::Value>) -> Self {
+        let dep = (dat.len().max(2)-1).ilog2() as usize + 1; // ceil(log2)
+        dat.resize(1<<dep, Op::id_value());
         
         let mut table = vec![];
         for i in 1..dep {
@@ -29,14 +25,14 @@ impl<Op: DSTOp> DST<Op> {
             for w in (0..1<<dep).step_by(1<<i+1) {
                 let (mut l, mut r) = (w^(1<<i), w^(1<<i));
                 for _ in 0..1<<i {
-                    (v[l-1], v[r]) = (Op::prod_value(&base[l-1], &v[l]), Op::prod_value(&v[r-1], &base[r]));
+                    (v[l-1], v[r]) = (Op::prod_value(&dat[l-1], &v[l]), Op::prod_value(&v[r-1], &dat[r]));
                     l -= 1;
                     r += 1;
                 }
             }
             table.push(v);
         }
-        table.insert(0, base);
+        table.insert(0, dat);
 
         Self { table, dep }
     }

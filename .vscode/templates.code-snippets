@@ -82,6 +82,7 @@
 		"prefix": "snp_segtree",
 		"body": [
 			"struct ${1:Op};",
+			"// #[allow(unused)]",
 			"impl SegtreeOp for $1 {",
 			"\ttype Value = $2;",
 			"\ttype Lazy = ${3:()};",

@@ -1,20 +1,9 @@
-use std::ops::{RangeBounds, Bound};
+static mut A: usize = 0;
 
-/// [`RangeBounds`] を半開区間の境界値 `l..r` に変換する。変換するときに `0..sup` と共通区間を取る。区間長が `0` になるときは代わりに `[0, 0]` を返す。
-pub fn to_bounds(range: impl RangeBounds<usize>, sup: usize) -> [usize; 2] {
-    let l = match range.start_bound() {
-        Bound::Included(&v) => v,
-        Bound::Excluded(&v) => v+1,
-        Bound::Unbounded => 0
-    };
-    let r = match range.end_bound() {
-        Bound::Included(&v) => v+1,
-        Bound::Excluded(&v) => v,
-        Bound::Unbounded => sup
-    }.min(sup);
-    
-    if l >= r { [0, 0] } else { [l, r] }
+pub fn id() -> usize {
+    unsafe { A += 1; A-1 }
 }
+
 
 
 

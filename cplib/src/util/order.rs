@@ -3,9 +3,9 @@ pub struct Order<const REV: bool, T: PartialOrd, U>(pub T, pub U);
 #[macro_export]
 macro_rules! pair {
     ($t:expr) => { crate::util::order::Order($t, ()) };
-    ($f:literal; $t:expr) => { crate::util::order::Order::<$f, _, _>($t, ()) };
+    (rev; $t:expr) => { crate::util::order::Order::<false, _, _>($t, ()) };
     ($t:expr, $u:expr) => { crate::util::order::Order($t, $u) };
-    ($f:literal; $t:expr, $u:expr) => { crate::util::order::Order::<$f, _, _>($t, $u) };
+    (rev; $t:expr, $u:expr) => { crate::util::order::Order::<false, _, _>($t, $u) };
 }
 
 // impl PartialEq, PartialOrd, Eq, Ord, Clone, Debug
