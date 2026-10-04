@@ -7,7 +7,7 @@ impl<T> Global<T> {
     pub const fn uninit() -> Self { Self(UnsafeCell::new(MaybeUninit::uninit())) }
     pub const fn new(x: T) -> Self { Self(UnsafeCell::new(MaybeUninit::new(x))) }
     pub fn set_global(&self, value: T) { unsafe { (*self.0.get()).write(value); } }
-    pub fn get_global(&self) -> &T { unsafe { (&mut *self.0.get()).assume_init_ref() } }
+    pub fn get_global(&self) -> &T { unsafe { (*self.0.get()).assume_init_ref() } }
     pub fn get_mut_global(&self) -> &mut T { unsafe { (&mut *self.0.get()).assume_init_mut() } }
 }
 

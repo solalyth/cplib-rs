@@ -7,7 +7,7 @@ pub use std::{
 pub use crate::cplib::{
     *,
     LOCAL,
-    ds::{segtree::*, csr::CSR},
+    ds::{segtree::*, csr::Edge},
     math::{modtable::O, lpf_sieve::LpfSieve},
     algo::func::*,
     traits::prelude::*,

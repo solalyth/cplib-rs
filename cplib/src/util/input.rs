@@ -45,6 +45,7 @@ impl Scan {
     pub fn chars() -> Vec<char> { next::<String>().chars().collect() }
     pub fn vec<T: std::str::FromStr>(n: usize) -> Vec<T> { (0..n).map(|_| next()).collect() }
     pub fn vusize(n: usize) -> Vec<usize> { Scan::vec(n) }
+    pub fn vusize1(n: usize) -> Vec<usize> { (0..n).map(|_| next::<usize>()-1).collect() }
     pub fn vu64(n: usize) -> Vec<u64> { Scan::vec(n) }
     pub fn vi64(n: usize) -> Vec<i64> { Scan::vec(n) }
 }

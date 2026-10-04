@@ -9,3 +9,5 @@
 
 Cargo.lock
 cp.code-workspace
+
+log/*

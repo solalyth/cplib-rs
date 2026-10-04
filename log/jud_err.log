@@ -1,4 +1,4 @@
 
-thread 'main' (22920) panicked at C:\Users\alyth\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\proconio-0.5.0\src\source\mod.rs:86:27:
+thread 'main' (19240) panicked at C:\Users\alyth\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\proconio-0.5.0\src\source\mod.rs:86:27:
 failed to get the next token; maybe reader reached an end of input. ensure that arguments for `input!` macro is correctly specified to match the problem input.
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

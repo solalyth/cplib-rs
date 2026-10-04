@@ -21,7 +21,7 @@
 			"javascript": true,
 			"c": true,
 			"snippets": true,
-			"rust": false
+			"rust": true
 		},
 		"terminal.integrated.suggest.enabled": false
 	}

@@ -69,7 +69,6 @@ pub mod graph {
     pub mod cartesian_tree;
     
     pub mod tree;
-    pub mod heavy_light;
     pub mod tree_light_2;
     pub mod centroid2;
 }
@@ -100,7 +99,6 @@ pub mod traits {
             char_util::*,
             iter_util::*,
             int_util::*,
-            vec_util::*,
         };
     }
     
@@ -108,7 +106,6 @@ pub mod traits {
     pub mod char_util;
     pub mod iter_util;
     pub mod int_util;
-    pub mod vec_util;
 }
 
 

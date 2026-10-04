@@ -1,9 +1,5 @@
 static mut A: usize = 0;
-
-pub fn id() -> usize {
-    unsafe { A += 1; A-1 }
-}
-
+pub fn id() -> usize { unsafe { A += 1; A-1 } }
 
 
 

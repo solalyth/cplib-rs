@@ -1,7 +1,7 @@
 use std::{fmt::Debug, ops::{Index, IndexMut}};
 
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct CSR<T> {
     pub(crate) dat: Vec<T>,
     pub(crate) idx: Vec<usize>,

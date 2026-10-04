@@ -51,6 +51,14 @@ macro_rules! chmax {
 }
 
 #[macro_export]
+macro_rules! range {
+    (@acc($x:expr) &= $y:expr) => { let y = $y; chmax!($x.0, y.0); chmin!($x.1, y.1); };
+    (@acc($x:expr) |= $y:expr) => { let y = $y; chmin!($x.0, y.0); chmax!($x.1, y.1); };
+    (@acc($($t:tt)*) $u:tt $($v:tt)*) => { range!(@acc($($t)* $u) $($v)*) };
+    ($($t:tt)*) => { range!(@acc() $($t)*) };
+}
+
+#[macro_export]
 macro_rules! swap {
     ($l:expr, $r:expr) => { ($l, $r) = ($r, $l); };
 }
