@@ -1,9 +1,14 @@
+// Library Checker Convolution にひたすら投げたメモ
+// 
+// - ひたすら `#[inline]` を書く ... 意味ない
+// - 演算子系の実装にクロージャを使わない ... 意味ない
+// - `red` に `if` を使わない ... 意味ない
+
 const P: u32 = 998244353;
 const N: u32 = 998244351;
 const RR: u64 = 932051910;
 
 /// Constraint: `x < P * 2^32`
-#[inline]
 pub(crate) const fn f(mut x: u64) -> u32 {
     debug_assert!(x < (P as u64)<<32);
     x += N.wrapping_mul(x as _) as u64 * P as u64;
