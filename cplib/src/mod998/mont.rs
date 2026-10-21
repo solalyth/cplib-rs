@@ -4,14 +4,14 @@ const RR: u64 = 932051910;
 
 /// Constraint: `x < P * 2^32`
 #[inline]
-pub const fn f(mut x: u64) -> u32 {
+pub(crate) const fn f(mut x: u64) -> u32 {
     debug_assert!(x < (P as u64)<<32);
     x += N.wrapping_mul(x as _) as u64 * P as u64;
     red((x>>32) as _)
 }
 
 /// Constraint: `x < 4599987193 = floor(P * 2^32 / RR)`
-const fn mont(x: u64) -> u32 {
+pub(crate) const fn mont(x: u64) -> u32 {
     debug_assert!(x < 4599987193);
     f(x*RR)
 }
@@ -19,14 +19,16 @@ const fn red(x: u32) -> u32 { if P <= x {x-P} else {x} }
 pub const fn mul(x: u32, y: u32) -> u32 { f(x as u64 * y as u64) }
 
 
-#[derive(Debug, Clone, Copy, PartialOrd, Ord, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialOrd, Ord, PartialEq, Eq, Hash)]
 pub struct Fp(u32);
 type MaxInt = i64;
 
 impl Fp {
+    pub const P: usize = P as _;
+    
     pub fn new(x: impl TryInto<MaxInt>) -> Fp { Fp(mont(x.try_into().ok().unwrap().rem_euclid(P as _) as _)) }
     /// Constraint: `x < 4.59e9`
-    pub const fn raw(val: u64) -> Fp { Fp(mont(val)) }
+    pub const fn raw(val: usize) -> Fp { Fp(mont(val as _)) }
     
     pub const fn val(self) -> u32 { f(self.0 as _) }
     pub const fn inv(self) -> Fp { self.pow((P-2) as _) }
@@ -39,11 +41,12 @@ impl Fp {
         }
         Fp(y)
     }
+    // pub const fn pow_inv(self, n: usize) -> Fp { self.pow(P as usize-1-n) }
 }
 
 
 
-use std::ops::*;
+use std::{fmt::*, ops::*};
 macro_rules! a {
     ($T:ident, $f:ident, $t:tt) => {
         impl $T for Fp { fn $f(&mut self, r: Fp) { *self = *self $t r; } }
@@ -62,3 +65,28 @@ a!(AddAssign, add_assign, +);
 a!(SubAssign, sub_assign, -);
 a!(MulAssign, mul_assign, *);
 a!(DivAssign, div_assign, /);
+
+impl Display for Fp { fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.val()) } }
+impl Debug for Fp { fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.val()) } }
+
+
+
+#[cfg(test)]
+mod tests {
+    use rand::{prelude::*, rng};
+    use super::*;
+    
+    #[test]
+    fn test_fp_by_rand() {
+        let mut rng = rng();
+        for _ in 0..1000 {
+            let (x, y) = (rng.random_range(0..P as usize), rng.random_range(0..P as usize));
+            assert_eq!(Fp::raw(x)+Fp::raw(y), Fp::raw(x+y));
+            assert_eq!(Fp::raw(x)-Fp::raw(y), Fp::raw(P as usize+x-y));
+            assert_eq!(Fp::raw(x)*Fp::raw(y), Fp::new(x*y));
+            if x != 0 {
+                assert_eq!(Fp::raw(x).inv() * Fp::raw(x), Fp::raw(1));
+            }
+        }
+    }
+}
