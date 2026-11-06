@@ -1,5 +1,3 @@
-use std::ops::{Add, Sub};
-
 const MASK: usize = (1<<16)-1;
 
 /// Least Prime Factor (lpf) を線形オーダーで計算する。
@@ -43,27 +41,8 @@ impl LpfSieve {
     }
     
     fn max(&self) -> usize { self.table.len()-1 }
-    
     pub fn primes(&self) -> &[usize] { &self.primes }
-    
-    pub fn is_prime(&self, n: usize) -> bool {
-        assert!(1 <= n && n <= self.max().pow(2));
-        if n <= self.max() {
-            n != 1 && self.table[n]&MASK == 0
-        } else {
-            for &p in &self.primes {
-                if n%p == 0 { return true; }
-                if n < p*p { break; }
-            }
-            false
-        }
-    }
-    
-    pub fn lpf(&self, n: usize) -> usize {
-        assert!(2 <= n);
-        let t = self.table[n] & MASK;
-        if t == 0 { n } else { t }
-    }
+    pub fn is_prime(&self, n: usize) -> bool { assert!(n != 0); n != 1 && self.fact(n)[0].0 == n }
     
     /// `(p, e, n/p^e)` を返す。
     /// 
@@ -130,17 +109,7 @@ impl LpfSieve {
         res
     }
     
-    
-    /// Euler's totient function `φ(n)` を計算する。
-    /// 
-    /// # Panics
-    /// 
-    /// - if not `n in [1, self.max]`
-    pub fn totient_point(&self, n: usize) -> usize {
-        self.fold(n, n, |v, p, _| { *v -= *v/p; })
-    }
-    
-    /// Euler's totient function `φ(i)` の `..=n` までのテーブルを計算する。ただし `res[0] == 0` となっている。
+    /// Euler's totient function `φ(i)` の `..=n` までのテーブルを計算する。ただし `totient[0] == 0` となっている。
     pub fn totient(&self, n: usize) -> Vec<usize> {
         let mut res = vec![0; n+1];
         res[1] = 1;
@@ -151,18 +120,7 @@ impl LpfSieve {
         res
     }
     
-    
-    
-    /// Mobius function `μ(n)` を計算する。
-    /// 
-    /// メビウスの反転公式: `F(n) = \sum_{d|n} f(n)` であるとき、`f(n) = \sum_{d|n} F(d) μ(n/d)` が成立する。
-    pub fn mobius_point(&self, n: usize) -> i64 {
-        self.fold(n, 1, |v, _, e| {
-            *v = if e == 1 { -*v } else { 0 };
-        })
-    }
-    
-    /// Mobius function `μ(i)` の `..=n` までのテーブルを計算する。ただし `res[0] == 0` となっている。
+    /// Mobius function `μ(i)` の `..=n` までのテーブルを計算する。ただし `mobius[0] == 0` となっている。
     pub fn mobius(&self, n: usize) -> Vec<i64> {
         let mut res = vec![0; n+1];
         res[1] = 1;
@@ -171,50 +129,5 @@ impl LpfSieve {
             if exp == 1 { res[i] = -res[nx]; }
         }
         res
-    }
-    
-    
-    /// 約数についての和 `g(n) = sum_{n%i = 0} f(i)` を計算する。`O(NloglogN)`
-    /// 
-    /// lcm 畳み込みについて `zf[i] * zg[i] = z(lcm_convolution(f,g))[i]` が成立する。
-    pub fn div_zeta<T: Copy + Add<Output = T>>(&self, mut f: Vec<T>) -> Vec<T> {
-        let vl = f.len()-1;
-        for &p in self.primes() {
-            if vl < p { break; }
-            for i in 1..=vl/p { f[i*p] = f[i*p] + f[i]; }
-        }
-        f
-    }
-    
-    /// `div_zeta` の逆変換を行う。すなわち、`g(n) = sum_{n%i = 0} f(i)` である `g` から `f` を計算する。`O(NloglogN)`
-    pub fn div_mobius<T: Copy + Sub<Output = T>>(&self, mut g: Vec<T>) -> Vec<T> {
-        let vl = g.len()-1;
-        for &p in self.primes() {
-            if vl < p { break; }
-            for i in (1..=vl/p).rev() { g[i*p] = g[i*p] - g[i]; }
-        }
-        g
-    }
-    
-    /// 倍数についての和 `g(n) = sum_{i%n = 0} f(i)` を計算する。`O(NloglogN)`
-    /// 
-    /// gcd 畳み込みについて `zf[i] * zg[i] = z(gcd_convolution(f, g))[i]` が成立する。
-    pub fn mul_zeta<T: Copy + Add<Output = T>>(&self, mut f: Vec<T>) -> Vec<T> {
-        let vl = f.len() - 1;
-        for &p in self.primes() {
-            if vl < p { break; }
-            for i in (1..=vl/p).rev() { f[i] = f[i] + f[i*p]; }
-        }
-        f
-    }
-    
-    /// `mul_zeta` の逆変換を行う。すなわち、`g(n) = sum_{i%n = 0} f(i)` である `g` から `f` を計算する。`O(NloglogN)`
-    pub fn mul_mobius<T: Copy + Sub<Output = T>>(&self, mut g: Vec<T>) -> Vec<T> {
-        let vl = g.len() - 1;
-        for &p in self.primes() {
-            if vl < p { break; }
-            for i in 1..=vl/p { g[i] = g[i] - g[i*p]; }
-        }
-        g
     }
 }
