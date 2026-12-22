@@ -1,18 +1,18 @@
-pub fn next_permutation<T: Ord>(v: &mut [T]) -> bool {
-    let Some(i) = v.windows(2).rposition(|w| w[0] < w[1]) else { return false; };
-    let j = v.iter().rposition(|e| e > &v[i]).unwrap();
-    v.swap(i, j);
-    v[i+1..].reverse();
-    true
-}
+//pub fn next_permutation<T: Ord>(v: &mut [T]) -> bool {
+//    let Some(i) = v.windows(2).rposition(|w| w[0] < w[1]) else { return false; };
+//    let j = v.iter().rposition(|e| e > &v[i]).unwrap();
+//    v.swap(i, j);
+//    v[i+1..].reverse();
+//    true
+//}
 
-pub fn prev_permutation<T: Ord>(v: &mut [T]) -> bool {
-    let Some(i) = v.windows(2).rposition(|w| w[0] > w[1]) else { return false; };
-    let j = v.iter().rposition(|e| e < &v[i]).unwrap();
-    v.swap(i, j);
-    v[i+1..].reverse();
-    true
-}
+//pub fn prev_permutation<T: Ord>(v: &mut [T]) -> bool {
+//    let Some(i) = v.windows(2).rposition(|w| w[0] > w[1]) else { return false; };
+//    let j = v.iter().rposition(|e| e < &v[i]).unwrap();
+//    v.swap(i, j);
+//    v[i+1..].reverse();
+//    true
+//}
 
 pub fn run_length<T: PartialEq>(iter: impl IntoIterator<Item = T>) -> Vec<(T, usize)> {
     let mut res = vec![];
@@ -23,21 +23,21 @@ pub fn run_length<T: PartialEq>(iter: impl IntoIterator<Item = T>) -> Vec<(T, us
     res
 }
 
-/// `prefix[i] = fold(0..i)`
-pub fn prefix_fold<T, U>(iter: impl IntoIterator<Item = U>, init: T, mut f: impl FnMut(&T, U) -> T) -> Vec<T> {
-    let mut res = vec![init];
-    for u in iter { res.push(f(res.last().unwrap(), u)); }
-    res
-}
+// /// `prefix[i] = fold(0..i)`
+// pub fn prefix_fold<T, U>(iter: impl IntoIterator<Item = U>, init: T, mut f: impl FnMut(&T, U) -> T) -> Vec<T> {
+//     let mut res = vec![init];
+//     for u in iter { res.push(f(res.last().unwrap(), u)); }
+//     res
+// }
 
 
-/// `suffix[i] = fold(i..)`
-pub fn suffix_fold<T, U>(iter_rev: impl IntoIterator<Item = U>, init: T, mut f: impl FnMut(&T, U) -> T) -> Vec<T> {
-    let mut res = vec![init];
-    for u in iter_rev { res.push(f(res.last().unwrap(), u)); }
-    res.reverse();
-    res
-}
+// /// `suffix[i] = fold(i..)`
+// pub fn suffix_fold<T, U>(iter_rev: impl IntoIterator<Item = U>, init: T, mut f: impl FnMut(&T, U) -> T) -> Vec<T> {
+//     let mut res = vec![init];
+//     for u in iter_rev { res.push(f(res.last().unwrap(), u)); }
+//     res.reverse();
+//     res
+// }
 
 
 
