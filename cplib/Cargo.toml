@@ -2,3 +2,8 @@
 name = "cplib"
 version = "0.1.0"
 edition = "2024"
+
+[dependencies]
+rand = "0.10"
+itertools = "0.15"
+num = "0.4"

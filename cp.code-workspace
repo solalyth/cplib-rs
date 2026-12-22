@@ -1,27 +1,30 @@
 {
 	"folders": [
 		{
+			"name": "log",
+			"path": "log"
+		},
+		{
+			"name": "cp-rs",
 			"path": "."
 		},
 		{
-			"path": "./cplib"
-		},
-		{
-			"path": "./log"
-		},
+			"name": "cplib",
+			"path": "cplib"
+		}
 	],
 	"settings": {
 		"rust-analyzer.showUnlinkedFileNotification": false,
 		"github.copilot.enable": {
 			"*": false,
-			"plaintext": false,
 			"markdown": false,
 			"scminput": false,
 			"csharp": true,
 			"javascript": true,
 			"c": true,
 			"snippets": true,
-			"rust": true
+			"plaintext": true,
+			"rust": false
 		},
 		"terminal.integrated.suggest.enabled": false
 	}
