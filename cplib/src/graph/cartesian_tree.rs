@@ -30,7 +30,7 @@ impl CartesianTree {
     
     pub fn child(&self, i: usize) -> [usize; 2] { [self.l[i], self.r[i]] }
     
-    pub fn range(&self) -> [Vec<usize>; 2] {
+    pub fn calc_range(&self) -> [Vec<usize>; 2] {
         let n = self.l.len();
         let (mut l, mut r) = (vec![0; n], vec![0; n]);
         for &i in self.order.iter().rev() {
