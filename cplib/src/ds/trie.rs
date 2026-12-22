@@ -18,31 +18,23 @@ impl<const W: usize> Trie<W> {
     
     /// ノード数を返す。
     pub fn len(&self) -> usize { self.dat.len() / (W+1) }
-    
-    pub fn clear(&mut self) { self.dat.truncate(W+1); }
+    pub fn clear(&mut self) { self.dat.truncate(W+1); self.dat.fill(!0); }
     
     /// `next(par, c) == idx` となる `(par, c)` を返す。
     /// 
-    /// # Panics
+    /// # Constraints
     /// 
-    /// - if not `idx != 0 && idx < trie.len`
-    pub fn parent(&self, idx: usize) -> (usize, usize) {
-        assert!(idx != 0 && idx < self.len());
-        let t = self.dat[(W+1)*idx+W];
-        (t & MASK, t >> 32)
-    }
+    /// - if not `idx in 1..trie.len`
+    pub fn parent(&self, idx: usize) -> (usize, usize) { let t = self.dat[(W+1)*idx+W]; (t & MASK, t >> 32) }
     
-    /// 遷移先が存在するなら返す。存在しない場合は `!0` を返す。
+    /// `next(idx, c)` を返す。存在しない場合は `!0` を返す。
     /// 
-    /// # Panics
+    /// # Constraints
     /// 
-    /// - if not `idx < self.len && c < W`
-    pub fn check_next(&self, idx: usize, c: usize) -> usize {
-        assert!(idx < self.len() && c < W);
-        self.dat[(W+1)*idx+c]
-    }
+    /// - if not `idx in 0..trie.len, c in 0..W`
+    pub fn next_check(&self, idx: usize, c: usize) -> usize { assert!(c < W); self.dat[(W+1)*idx+c] }
     
-    /// 遷移先を返す。存在しない場合はノードを追加する。
+    /// `next(idx, c)` を返す。存在しない場合はノードを追加する。
     /// 
     /// # Panics
     /// 
@@ -58,14 +50,10 @@ impl<const W: usize> Trie<W> {
         self.dat[(W+1)*idx+c]
     }
     
-    /// 文字列 `iter` に対応するインデックス列を返す。存在しないならば新しくノードを作る。`res[i] = node-idx of iter[..i]`
+    /// 文字列 `iter` に対応するインデックス列を返す。`res[i] = idx(iter[..i])`
     pub fn insert(&mut self, iter: impl IntoIterator<Item = usize>) -> Vec<usize> {
-        let mut res = vec![0];
-        let mut cur = 0;
-        for c in iter {
-            cur = self.next(cur, c);
-            res.push(cur);
-        }
+        let (mut res, mut cur) = (vec![0], 0);
+        for c in iter { cur = self.next(cur, c); res.push(cur); }
         res
     }
     

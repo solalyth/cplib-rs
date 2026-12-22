@@ -223,8 +223,6 @@ impl<Op: SegtreeOp> Debug for Segtree<Op> where Op::Value: Debug {
     }
 }
 
-
-
 impl<Op: SegtreeOp, I: SliceIndex<[Op::Value]>> Index<I> for Segtree<Op> {
     type Output = I::Output;
     fn index(&self, index: I) -> &Self::Output {

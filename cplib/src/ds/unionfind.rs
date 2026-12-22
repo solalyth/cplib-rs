@@ -1,71 +1,24 @@
-use std::fmt::Debug;
-
-pub trait Abelian {
-    type T: Clone + Eq;
-    fn e() -> Self::T;
-    fn add(l: &Self::T, r: &Self::T) -> Self::T;
-    fn inv(x: &Self::T) -> Self::T;
-
-    fn sub(l: &Self::T, r: &Self::T) -> Self::T { Self::add(l, &Self::inv(r)) }
-}
-
-pub struct Xor;
-impl Abelian for Xor {
-    type T = bool;
-    fn e() -> bool { false }
-    fn add(l: &bool, r: &bool) -> bool { l^r }
-    fn inv(x: &bool) -> bool { *x }
-}
-
-
-
-/// Potentialized Union Find (union by size, path compression)
-/// 
-/// Potential として可換群が乗る。
-/// 
-/// # 参考
-/// 
-/// - <https://37zigen.com/union-find>
+/// Union Find (union by size, path compression)
 /// 
 /// # 搭載機能
 /// 
 /// - `Clone`, `Debug`
-/// 
-/// # 例題
-/// 
-/// - Potentialized Union Find: <https://atcoder.jp/contests/abc328/tasks/abc328_f>
-pub struct UnionFind<Op: Abelian> {
+pub struct UnionFind {
     par: Vec<usize>,
     size: Vec<usize>,
-    diff: Vec<Op::T>,
 }
 
-
-
-impl UnionFind<Xor> {
-    pub fn new_xor(len: usize) -> Self { Self::new(len) }
-}
-
-impl<Op: Abelian> UnionFind<Op> {
+impl UnionFind {
     pub fn new(len: usize) -> Self {
-        UnionFind { par: (0..len).collect(), size: vec![1; len], diff: vec![Op::e(); len] }
+        UnionFind { par: (0..len).collect(), size: vec![1; len] }
     }
     
     pub fn clear(&mut self) {
         for i in 0..self.len() {
             self.par[i] = i;
             self.size[i] = 1;
-            self.diff[i] = Op::e();
         }
     }
-    
-    // pub fn extend(&mut self, len: usize) {
-    //     let bef = self.len();
-    //     self.par.extend(bef..len);
-    //     self.size.resize(len, 1);
-    //     self.diff.resize(len, Op::e());
-    //     self.next.extend(bef..len);
-    // }
     
     pub fn len(&self) -> usize { self.par.len() }
     
@@ -74,7 +27,6 @@ impl<Op: Abelian> UnionFind<Op> {
             let p = self.par[i];
             let g = self.par[p];
             if p == g { return g; }
-            self.diff[i] = Op::add(&self.diff[i], &self.diff[p]);
             self.par[i] = g;
         }
     }
@@ -82,36 +34,19 @@ impl<Op: Abelian> UnionFind<Op> {
     pub fn size(&mut self, mut i: usize) -> usize { i = self.leader(i); self.size[i] }
     pub fn is_same(&mut self, i: usize, j: usize) -> bool { self.leader(i) == self.leader(j) }
     
-    /// `P[i] - P[j]` を返す。
+    /// 辺を追加する。返り値 `(new, old)` はそれぞれの leader である。
     /// 
-    /// # Panics
-    /// 
-    /// if not `is_same(i, j)`
-    pub fn diff(&mut self, i: usize, j: usize) -> Op::T {
-        assert!(self.is_same(i, j));
-        Op::sub(&self.diff[i], &self.diff[j])
-    }
-    
-    /// `P[i] - P[j] = w` となるよう辺を追加する。返り値 `(new, old)` はそれぞれの leader である。
-    /// 
-    /// - 整合性を保てないとき `old == !0` かつ `new == !0`
-    /// - 元々連結であったとき `old == !0`
+    /// - 新たにマージされたとき `(new, old)`
+    /// - 元々連結であったとき `(new, !0)`
     /// 
     /// 操作前について `size[old] <= size[new]` が保証される。
-    pub fn merge(&mut self, i: usize, j: usize, mut w: Op::T) -> (usize, usize) {
+    pub fn merge(&mut self, i: usize, j: usize) -> (usize, usize) {
         let (mut old, mut new) = (self.leader(i), self.leader(j));
-        w = Op::sub(&Op::add(&w, &self.diff[j]), &self.diff[i]);
-        if old == new { return if w == Op::e() { (old, !0) } else { (!0, !0) } }
-        if !(self.size[old] <= self.size[new]) { (old, new) = (new, old); w = Op::inv(&w); }
+        if old == new { return (old, !0); }
+        if !(self.size[old] <= self.size[new]) { (old, new) = (new, old); }
         self.par[old] = new;
-        self.diff[old] = w;
         self.size[new] += self.size[old];
         (new, old)
-    }
-    
-    /// マージ前における size を返す。
-    pub fn size_undo(&self, new: usize, old: usize) -> (usize, usize) {
-        (self.size[new] - self.size[old], self.size[old])
     }
     
     /// `res[i] = { j | leader(j) == i }`
@@ -126,16 +61,60 @@ impl<Op: Abelian> UnionFind<Op> {
     }
 }
 
-impl<Op: Abelian> Clone for UnionFind<Op> {
+impl Clone for UnionFind {
     fn clone(&self) -> Self {
-        Self { par: self.par.clone(), size: self.size.clone(), diff: self.diff.clone() }
+        Self { par: self.par.clone(), size: self.size.clone() }
     }
 }
 
-impl<Op: Abelian> std::fmt::Debug for UnionFind<Op> where Op::T: Debug {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+use std::fmt::*;
+impl Debug for UnionFind {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
         let mut s = String::new();
         for g in self.clone().groups() { if !g.is_empty() { s += &format!("{g:?}, "); } }
-        write!(f, "[ {} ]", &s[..s.len()-2])
+        if s.len() >= 2 {
+            write!(f, "[ {} ]", &s[..s.len()-2])
+        } else {
+            write!(f, "[ ]")
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_unionfind() {
+        let mut uf = UnionFind::new(5);
+        assert_eq!(uf.len(), 5);
+        assert!(!uf.is_same(0, 1));
+        assert_eq!(uf.size(0), 1);
+
+        let (new, old) = uf.merge(0, 1);
+        assert_eq!((new, old), (1, 0));
+        assert!(uf.is_same(0, 1));
+        assert_eq!(uf.size(0), 2);
+        assert_eq!(uf.size(1), 2);
+
+        let (new, old) = uf.merge(0, 1);
+        assert_eq!((new, old), (1, !0));
+
+        let (new, old) = uf.merge(2, 1);
+        assert_eq!((new, old), (1, 2));
+        assert_eq!(uf.size(2), 3);
+
+        assert_eq!(uf.leaders(), vec![1, 3, 4]);
+        let groups = uf.groups();
+        assert_eq!(groups[1], vec![0, 1, 2]);
+        assert_eq!(groups[3], vec![3]);
+        assert_eq!(groups[4], vec![4]);
+
+        uf.clear();
+        assert!(!uf.is_same(0, 1));
+        assert_eq!(uf.leaders(), vec![0, 1, 2, 3, 4]);
+
+        let empty = UnionFind::new(0);
+        assert_eq!(format!("{empty:?}"), "[ ]");
     }
 }
