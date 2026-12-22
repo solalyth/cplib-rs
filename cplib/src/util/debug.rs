@@ -6,9 +6,14 @@ pub fn replace_inf_and_truncate(mut s: String) -> String {
     s.push('*');
     for c in s.chars() {
         if c.is_numeric() || c == '.' { stk.push(c); continue; }
-        // inf = 1.15e18 < 2^60
-        if stk.parse::<f64>().map_or(false, |s| 1e9 <= s) { res += "inf"; } else { res += &stk; }
-        // if stk.parse::<f64>().map_or(false, |s| 1.15e18 <= s) { res += "inf"; } else { res += &stk; }
+        'a: {
+            if let Ok(n) = stk.parse::<u128>() {
+                if (998244000..998244353).contains(&n) { res += &format!("{}", n as i32-998244353); break 'a; }
+                if 1<<29 <= n && (n.count_ones() == 1 || n.count_ones() == n.trailing_ones()) { res += "inf"; break 'a; }
+                // if 1<<59 <= n { res += "inf"; break 'a; }
+            }
+            res += &stk;
+        }
         stk.clear();
         res.push(c);
     }
@@ -86,13 +91,12 @@ macro_rules! table {
 #[macro_export]
 macro_rules! print_bits {
     ($x:expr, $n:expr) => {
-        let mut s = String::new();
-        assert!($n%4 == 0 && ($x as u128) < (1<<$n));
-        for i in 0..$n {
+        let (mut s, n, x) = (String::new(), ($n+3).max(1)/4*4, $x);
+        for i in 0..n {
             if i%4 == 0 { s.push('_'); }
-            s.push(if $x>>i & 1 == 0 {'0'} else {'1'});
+            s.push(if x>>i & 1 == 0 {'0'} else {'1'});
         }
         s.remove(0);
-        epr!("{} ({})", s.chars().rev().collect::<String>(), $x);
+        epr!("{} ({})", s.chars().rev().collect::<String>(), x);
     };
 }

@@ -1,5 +1,5 @@
-/// trait for `[usize; 2]`, `[i64; 2]`
-pub trait Grid: Copy + Default {
+/// trait for `[usize; 2]`
+pub trait Grid: Copy {
     // 順番はもう諦めることにしました
     const AROUND: [[i64; 2]; 8] = [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [-1, 1], [1, -1], [1, 1]];
     
@@ -12,15 +12,11 @@ pub trait Grid: Copy + Default {
     }
     
     fn around4(self) -> [Self; 4] {
-        let mut res = [Default::default(); 4];
-        for i in 0..4 { res[i] = self.add(Self::AROUND[i]); }
-        res
+        std::array::from_fn(|i| self.add(Self::AROUND[i]))
     }
     
     fn around8(self) -> [Self; 8] {
-        let mut res = [Default::default(); 8];
-        for i in 0..8 { res[i] = self.add(Self::AROUND[i]); }
-        res
+        std::array::from_fn(|i| self.add(Self::AROUND[i]))
     }
     
     fn rotate(self, n: usize, m: usize, t: i64) -> Self;
@@ -45,12 +41,4 @@ impl Grid for [usize; 2] {
             _ => unreachable!()
         }
     }
-}
-
-impl Grid for [i64; 2] {
-    fn add(mut self, rhs: [i64; 2]) -> Self {
-        for i in 0..2 { self[i] += rhs[i]; }
-        self
-    }
-    fn rotate(self, _: usize, _: usize, _: i64) -> Self { unimplemented!() }
 }

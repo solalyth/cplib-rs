@@ -52,22 +52,10 @@ macro_rules! chmax {
 
 #[macro_export]
 macro_rules! range {
-    (@acc($x:expr) &= $y:expr) => { let y = $y; chmax!($x.0, y.0); chmin!($x.1, y.1); };
-    (@acc($x:expr) |= $y:expr) => { let y = $y; chmin!($x.0, y.0); chmax!($x.1, y.1); };
+    (@acc($x:expr) & $y:expr) => {{ let (mut x, y) = ($x, $y); chmax!(x.0, y.0); chmin!(x.1, y.1); x }};
+    (@acc($x:expr) | $y:expr) => {{ let (mut x, y) = ($x, $y); chmin!(x.0, y.0); chmax!(x.1, y.1); x }};
     (@acc($($t:tt)*) $u:tt $($v:tt)*) => { range!(@acc($($t)* $u) $($v)*) };
     ($($t:tt)*) => { range!(@acc() $($t)*) };
-}
-
-#[macro_export]
-macro_rules! swap {
-    ($l:expr, $r:expr) => { ($l, $r) = ($r, $l); };
-}
-
-/// 総和を求める。`sum!(init, iter)`, `sum!(iter)`
-#[macro_export]
-macro_rules! sum {
-    ($init:expr, $v:expr) => { $v.into_iter().fold($init, |a, x| a+x) };
-    ($v:expr) => { sum!(0, $v) }
 }
 
 #[macro_export]
@@ -82,6 +70,7 @@ macro_rules! o {
     (@acc($($x:tt)*) += $($y:tt)*) => { let t = $($x)* + $($y)*; $($x)* = t; };
     (@acc($($x:tt)*) -= $($y:tt)*) => { let t = $($x)* - $($y)*; $($x)* = t; };
     (@acc($($x:tt)*) *= $($y:tt)*) => { let t = $($x)* * $($y)*; $($x)* = t; };
+    (@acc($($x:tt)*) /= $($y:tt)*) => { let t = $($x)* / $($y)*; $($x)* = t; };
     (@acc($($x:tt)*) $t:tt $($y:tt)*) => { o!(@acc($($x)* $t) $($y)*) };
     
     ($($x:tt)*) => { o!(@acc() $($x)*) };
@@ -89,24 +78,10 @@ macro_rules! o {
 
 
 
-/// `mp!(map, key, value) -> &mut V`
+/// `mp!(map[key] = value) -> &mut V`
 #[macro_export]
 macro_rules! mp {
     (@acc($($x:tt)*) [$k:expr] = $y:expr) => { $($x)*.entry($k).or_insert_with(|| $y) };
     (@acc($($x:tt)*) $t:tt $($y:tt)*) => { mp!(@acc($($x)* $t) $($y)*) };
-    
     ($($x:tt)*) => { mp!(@acc() $($x)*) }
-    
-    // ($map:expr, $key:expr, $value:expr) => { $map.entry($key).or_insert_with(|| $value) };
 }
-
-// /// `counter!(map, key, x) -> int`
-// #[macro_export]
-// macro_rules! counter {
-//     ($map:expr, $key:expr, $x:expr) => {{
-//         let k = $key;
-//         let x = $x + $map.get(&k).unwrap_or(&0);
-//         if 0 < x { $map.insert(k, x); } else { $map.remove(&k); }
-//         x
-//     }}
-// }

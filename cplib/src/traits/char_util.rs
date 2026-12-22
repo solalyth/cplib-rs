@@ -7,7 +7,7 @@
 /// |`91..97`|``[\]^_` ``|
 /// |`97..123`|`abcdefghijklmnopqrstuvwxyz`|
 /// |`123..127`|`{\|}~`|
-pub trait CharUtil: Clone {
+pub trait CharUtil: Copy {
     const LOWER: [Self; 26];
     const UPPER: [Self; 26];
     const NUMBER: [Self; 10];

@@ -4,13 +4,18 @@ pub fn ceil<T: IntUtil>(l: T, r: T) -> T { l.ceil(r).0 }
 pub fn ceil_rem<T: IntUtil>(l: T, r: T) -> T { l.ceil(r).1 }
 
 
-pub trait IntUtil: Sized {
+pub trait IntUtil: Copy {
     fn floor(self, rhs: Self) -> (Self, Self);
     fn ceil(self, rhs: Self) -> (Self, Self);
-    fn width(self) -> usize { unimplemented!() }
-    fn test(self, _: usize) -> bool { unimplemented!() }
-    fn rev(self, _: usize) -> Self { unimplemented!() }
-    fn mask(self, _: usize) -> Self { unimplemented!() }
+}
+
+pub trait UIntUtil: IntUtil {
+    fn width(self) -> usize;
+    fn test(self, n: usize) -> bool;
+    fn rev(self, n: usize) -> Self;
+    fn mask(self, n: usize) -> Self;
+    
+    fn dbg(self, n: usize) -> String;
 }
 
 macro_rules! int {
@@ -44,11 +49,15 @@ macro_rules! uint {
                 let q = (self+rhs-1)/rhs;
                 (q, q*rhs-self)
             }
-            
+        }
+
+        impl UIntUtil for $t {
             fn width(self) -> usize { if self == 0 {0} else {self.ilog2() as usize+1} }
             fn test(self, n: usize) -> bool { n < <$t>::BITS as usize && self>>n&1 == 1 }
             fn rev(self, n: usize) -> Self { self.reverse_bits() >> <$t>::BITS as usize-n }
             fn mask(self, n: usize) -> Self { self & ((1<<n)-1) }
+            
+            fn dbg(self, n: usize) -> String { (0..n).rev().map(|i| ['0', '1'][self as usize>>i & 1]).collect() }
         }
     )+};
 }
