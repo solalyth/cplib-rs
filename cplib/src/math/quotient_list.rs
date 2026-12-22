@@ -6,7 +6,7 @@
 /// 
 /// 区間の形に気をつけると、
 /// 
-/// ```no_run
+/// ```compile_fail
 /// let b = N.isqrt();
 /// for i in 1..=N/b {
 ///     // x = N/i

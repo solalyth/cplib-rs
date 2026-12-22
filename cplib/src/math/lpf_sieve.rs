@@ -1,6 +1,6 @@
 const MASK: usize = (1<<16)-1;
 
-/// Least Prime Factor (lpf) を線形オーダーで計算する。
+/// Least Prime Factor を持つ線形篩
 /// 
 /// # References
 /// 
@@ -14,8 +14,6 @@ pub struct LpfSieve {
 impl LpfSieve {
     /// `max = 2^32` くらいまで可能。
     pub fn new(mut max: usize) -> Self {
-        assert!(max <= 1e7 as usize);
-        
         max = max.max(10);
         let mut primes = vec![];
         let mut table = vec![0; max+1];
