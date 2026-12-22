@@ -157,6 +157,7 @@ pub mod traits {
 pub mod util {
     pub mod input;
     pub mod output;
+    pub mod fastio;
     pub mod macros;
     pub mod func;
     pub mod debug;
