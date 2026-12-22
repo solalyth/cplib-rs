@@ -3,27 +3,41 @@
 //! - ピックの定理 ... 2*三角形の面積 = 2*内部の格子点 + 境界の格子点 - 1
 
 use std::ops::{Add, Mul, Sub};
+use std::fmt;
 
+/// 二乗オーダーが計算可能な整数型
 type Int = i64;
 
-#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Point { pub x: Int, pub y: Int }
 
 impl Point {
     pub const fn new(x: Int, y: Int) -> Self { Self { x, y } }
-    pub fn pair(self) -> [Int; 2] { [self.x, self.y] }
     
+    pub fn orig(self) -> bool { self == Point::new(0, 0) }
     /// 反時計回りに `[+, -, -, +]` の符号。
     pub fn dot(self, p: Self) -> Int { self.x*p.x + self.y*p.y }
     /// 反時計回りに `[+, +, -, -]` の符号。
     pub fn cross(self, p: Self) -> Int { self.x*p.y - self.y*p.x }
-    
     pub fn abs2(self) -> Int { self.x.pow(2) + self.y.pow(2) }
     pub fn abs(self) -> f64 { ((self.x as f64).powi(2) + (self.y as f64).powi(2)).sqrt() }
+    pub fn rot90(mut self, mut n: i64) -> Self {
+        n = n.rem_euclid(4);
+        if n%2 == 1 { self = Point::new(-self.y, self.x); }
+        if n/2 == 1 { self = Point::new(-self.x, -self.y); }
+        self
+    }
+    // pub fn matrix(self, arr: [[Int; 2]; 2]) -> Self {
+    //     Point::new(self.x * arr[0][0] + self.y * arr[0][1], self.x * arr[1][0] + self.y * arr[1][1])
+    // }
     
-    pub fn rot90(self) -> Self { Point::new(-self.y, self.x) }
-    pub fn array(self, arr: [[Int; 2]; 2]) -> Self {
-        Point::new(self.x * arr[0][0] + self.y * arr[0][1], self.x * arr[1][0] + self.y * arr[1][1])
+    /// 始線 `OS` としたときの `cmp arg(P) arg(Q)` を返す
+    pub fn arg(self, p: Self, q: Self) -> std::cmp::Ordering {
+        assert!(!self.orig() && !p.orig() && !q.orig());
+        let (mut cp, mut cq) = (self.cross(p).signum(), self.cross(q).signum());
+        if cp == 0 && self.dot(p) > 0 { cp = 2; }
+        if cq == 0 && self.dot(q) > 0 { cq = 2; }
+        cq.cmp(&cp).then(q.cross(p).cmp(&0))
     }
     
     /// `[0, 2π)` の偏角ソート。長さは区別しない。
@@ -35,10 +49,9 @@ impl Point {
     /// # References
     /// 
     /// - https://ngtkana.hatenablog.com/entry/2021/11/13/202103
-    pub fn argcmp(p: Self, q: Self) -> std::cmp::Ordering {
-        let ([px, py], [qx, qy]) = (p.pair(), q.pair());
-        assert!(px|py != 0 && qx|qy != 0);
-        ((py, px) < (0, 0)).cmp(&((qy, qx) < (0, 0))).then((qx*py).cmp(&(px*qy)))
+    pub fn argcmp0(p: &Self, q: &Self) -> std::cmp::Ordering {
+        assert!(!p.orig() && !q.orig());
+        ((p.y, p.x) < (0, 0)).cmp(&((q.y, q.x) < (0, 0))).then(0.cmp(&p.cross(*q)))
     }
     
     /// `PQ` に対する `PR` の向き。時計, 直線上, 反時計の順番に `(-1, 0, 1)` を返す。
@@ -48,11 +61,10 @@ impl Point {
     }
 }
 
-impl Add for Point { type Output = Self; fn add(mut self, rhs: Self) -> Self::Output { self.x += rhs.x; self.y += rhs.y; self } }
-impl Sub for Point { type Output = Self; fn sub(mut self, rhs: Self) -> Self::Output { self.x -= rhs.x; self.y -= rhs.y; self } }
-impl<T: Into<Int>> Mul<T> for Point { type Output = Self; fn mul(mut self, rhs: T) -> Self::Output { let rhs = rhs.into(); self.x *= rhs; self.y *= rhs; self } }
-
-
+impl Add for Point { type Output = Self; fn add(self, r: Self) -> Self::Output { Point::new(self.x+r.x, self.y+r.y) } }
+impl Sub for Point { type Output = Self; fn sub(self, r: Self) -> Self::Output { Point::new(self.x-r.x, self.y-r.y) } }
+impl<T: Into<Int>> Mul<T> for Point { type Output = Self; fn mul(self, r: T) -> Self::Output { let r = r.into(); Point::new(self.x*r, self.y*r) } }
+impl fmt::Debug for Point { fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "({}, {})", self.x, self.y) } }
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
 pub struct Line { pub a: Int, pub b: Int, pub c: Int }
