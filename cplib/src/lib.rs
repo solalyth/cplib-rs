@@ -28,6 +28,7 @@ pub mod algo {
 
 pub mod bbst {
     pub mod implicit_treap;
+    pub mod splay_tree;
     pub mod blist;
 }
 
@@ -48,6 +49,7 @@ pub mod const_fp {
 pub mod ds {
     pub mod unionfind;
     pub mod unionfind_potential;
+    pub mod unionfind_rollback;
     pub mod csr;
     pub mod segtree;
     
@@ -57,7 +59,6 @@ pub mod ds {
     
     
     // pub mod foldable_deque;
-    // pub mod splay_tree_core;
     // pub mod sparse_segtree;
     pub mod convex_hull_trick_deque;
     pub mod convex_hull_trick_set;
@@ -73,7 +74,6 @@ pub mod ds {
 
 pub mod ds_sub {
     pub mod foldable_deque;
-    pub mod unionfind_rollback;
 }
 
 
@@ -132,11 +132,6 @@ pub mod mod998 {
     pub mod fps;
     pub mod table;
     pub mod matrix;
-}
-
-pub mod lzmod998 {
-    pub mod mont;
-    pub mod fps;
 }
 
 
