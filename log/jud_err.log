@@ -1,4 +1,14 @@
+0 1 -> 1
+1 0 -> 1
+1 1 -> 0
+0 1 -> 1
+1 1 -> 0
+0 1 -> 1
+0 0 -> 0
+0 0 -> 0
+0 0 -> 0
+[[1, 1, 0, 0], [1, 0, 1, 1], [0, 0, 0, 0]]
 
-thread 'main' (19240) panicked at C:\Users\alyth\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\proconio-0.5.0\src\source\mod.rs:86:27:
-failed to get the next token; maybe reader reached an end of input. ensure that arguments for `input!` macro is correctly specified to match the problem input.
+thread 'main' (8736) panicked at src\bin\judge.rs:41:5:
+2 but 1
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
