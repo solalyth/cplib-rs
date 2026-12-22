@@ -4,53 +4,73 @@
 // - 演算子系の実装にクロージャを使わない ... 意味ない
 // - `red` に `if` を使わない ... 意味ない
 
-const P: u32 = 998244353;
-const N: u32 = 998244351;
+
+
+pub const P: u32 = 998244353;
+const Q: u32 = 998244351;
 const RR: u64 = 932051910;
 
 /// Constraint: `x < P * 2^32`
-pub(crate) const fn f(mut x: u64) -> u32 {
+pub(crate) const fn f(x: u64) -> u32 { red(lzf(x)) }
+const fn lzf(mut x: u64) -> u32 {
     debug_assert!(x < (P as u64)<<32);
-    x += N.wrapping_mul(x as _) as u64 * P as u64;
-    red((x>>32) as _)
+    x += Q.wrapping_mul(x as _) as u64 * P as u64;
+    (x>>32) as _
 }
 
-/// Constraint: `x < 4599987193 = floor(P * 2^32 / RR)`
+/// Constraint: `x < 2^32` (正確には `x < P * 2^32 / RR`)
 pub(crate) const fn mont(x: u64) -> u32 {
-    debug_assert!(x < 4599987193);
+    debug_assert!(x < 1<<32);
     f(x*RR)
 }
 const fn red(x: u32) -> u32 { if P <= x {x-P} else {x} }
 pub const fn mul(x: u32, y: u32) -> u32 { f(x as u64 * y as u64) }
 
 
-#[derive(Clone, Copy, PartialOrd, Ord, PartialEq, Eq, Hash)]
-pub struct Fp(u32);
+
+#[derive(Clone, Copy, PartialOrd, Ord, PartialEq, Eq, Hash, Default)]
+pub struct Fp(pub u32);
 type MaxInt = i64;
 
+static mut INV: Vec<Fp> = vec![];
+
 impl Fp {
-    pub const P: usize = P as _;
-    
     pub fn new(x: impl TryInto<MaxInt>) -> Fp { Fp(mont(x.try_into().ok().unwrap().rem_euclid(P as _) as _)) }
-    /// Constraint: `x < 4.59e9`
-    pub const fn raw(val: usize) -> Fp { Fp(mont(val as _)) }
+    /// `u32` で表せる範囲なら受理可能。
+    pub const fn raw(val: u32) -> Fp { Fp(mont(val as _)) }
     
     pub const fn val(self) -> u32 { f(self.0 as _) }
     pub const fn inv(self) -> Fp { self.pow((P-2) as _) }
     pub const fn pow(self, mut n: usize) -> Fp {
-        let (mut x, mut y) = (self.0, mont(1));
+        let (mut x, mut y) = (self.0 as u64, mont(1));
         while n != 0 {
-            if n&1 == 1 { y = mul(y, x); }
-            x = mul(x, x);
+            if n&1 == 1 { y = lzf(x*y as u64); }
+            x = lzf(x*x) as _;
             n >>= 1;
         }
-        Fp(y)
+        Fp(red(y))
     }
     // pub const fn pow_inv(self, n: usize) -> Fp { self.pow(P as usize-1-n) }
+    
+    /// `INV[n]` を返す。
+    pub fn _inv(n: usize) -> Fp { assert!(n != 0); unsafe {INV[n]} }
+    
+    /// `INV[..n]` を計算する。
+    #[allow(static_mut_refs)]
+    pub fn _calc(n: usize) { unsafe {
+        if n <= INV.len() { return; }
+        let mut m = n.max(INV.len()*2);
+        if INV.is_empty() { INV = vec![Fp(0), Fp::raw(1)]; m = m.max(1000); }
+        for i in INV.len()..=m {
+            let t = -INV[P as usize % i] * Fp::raw((P as usize / i) as _);
+            INV.push(t);
+        }
+    } }
 }
 
 
 
+// implement Add, Sub, Mul, Div, and their Assign
 use std::{fmt::*, ops::*};
 macro_rules! a {
     ($T:ident, $f:ident, $t:tt) => {
@@ -71,8 +91,9 @@ a!(SubAssign, sub_assign, -);
 a!(MulAssign, mul_assign, *);
 a!(DivAssign, div_assign, /);
 
-impl Display for Fp { fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.val()) } }
-impl Debug for Fp { fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.val()) } }
+impl Neg for Fp { type Output = Fp; fn neg(self) -> Fp { Fp(red(P-self.0)) } }
+impl Display for Fp { fn fmt(&self, f: &mut Formatter<'_>) -> Result { write!(f, "{}", self.val()) } }
+impl Debug for Fp { fn fmt(&self, f: &mut Formatter<'_>) -> Result { write!(f, "{}", self.val()) } }
 
 
 
@@ -84,13 +105,15 @@ mod tests {
     #[test]
     fn test_fp_by_rand() {
         let mut rng = rng();
-        for _ in 0..1000 {
-            let (x, y) = (rng.random_range(0..P as usize), rng.random_range(0..P as usize));
-            assert_eq!(Fp::raw(x)+Fp::raw(y), Fp::raw(x+y));
-            assert_eq!(Fp::raw(x)-Fp::raw(y), Fp::raw(P as usize+x-y));
-            assert_eq!(Fp::raw(x)*Fp::raw(y), Fp::new(x*y));
+        for _ in 0..10000 {
+            let (x, y) = (rng.random_range(0..P), rng.random_range(0..P));
+            let (mx, my) = (Fp::raw(x), Fp::raw(y));
+            
+            assert_eq!((mx+my).val(), (x+y)%P);
+            assert_eq!((mx-my).val(), (x+P-y)%P);
+            assert_eq!((mx*my).val() as u64, x as u64 * y as u64 % P as u64);
             if x != 0 {
-                assert_eq!(Fp::raw(x).inv() * Fp::raw(x), Fp::raw(1));
+                assert_eq!((mx * mx.inv()).val(), 1);
             }
         }
     }
