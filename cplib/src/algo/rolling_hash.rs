@@ -70,9 +70,13 @@ impl Hash {
         }
     }
     
-    pub fn new(v: u64) -> Hash { assert!(v+1 < P/2); Hash(v+1) }
+    pub fn new(v: u64) -> Hash { assert!(v < P/2); Hash(v) }
     pub fn push(self, v: u64) -> Hash { (self << 1) + Hash::new(v) }
-    // pub fn pop(self, v: u64) -> Hash { unsafe { Hash(mul(P+self.0-v, BASE_INV)) } }
+    pub fn pop(self, v: u64) -> Hash { unsafe { Hash(mul((self - Hash::new(v)).0, BASE_INV)) } }
+    pub fn set(self, len: usize, i: usize, old: u64, new: u64) -> Hash {
+        assert!(i < len);
+        self + ((Hash::new(new) - Hash::new(old)) << (len - 1 - i))
+    }
     
     pub fn accum(iter: impl IntoIterator<Item = u64>) -> Vec<Hash> {
         let (mut res, mut cur) = (vec![Hash(0)], Hash(0));
@@ -92,6 +96,16 @@ pub fn concat(l: (Hash, usize), r: (Hash, usize)) -> (Hash, usize) {
     ((l.0 << r.1) + r.0, l.1 + r.1)
 }
 
+pub fn repeat(mut h: (Hash, usize), mut k: usize) -> (Hash, usize) {
+    let mut res = (Hash(0), 0);
+    while k != 0 {
+        if k & 1 == 1 { res = concat(res, h); }
+        k >>= 1;
+        if k != 0 { h = concat(h, h); }
+    }
+    res
+}
+
 pub fn get_range(h: &[Hash], l: usize, r: usize) -> Hash { assert!(l <= r && r < h.len()); h[r] - (h[l] << r-l) }
 
 // /// 引数 `hrev` は `s` の逆順累積である。
@@ -105,7 +119,7 @@ pub fn lcp(s: &[Hash], t: &[Hash]) -> usize {
     let (mut ok, mut ng) = (0, s.len().min(t.len()));
     while ng-ok > 1 {
         let x = (ng+ok)/2;
-        if s[x] == t[x] { ok = x; } else { ng = x; }
+        if get_range(s, 0, x) == get_range(t, 0, x) { ok = x; } else { ng = x; }
     }
     ok
 }
@@ -115,14 +129,14 @@ pub fn cmp(sh: &[Hash], th: &[Hash]) -> std::cmp::Ordering {
     if sh.len().min(th.len()) == lcp+1 {
         sh.len().cmp(&th.len())
     } else {
-        (th[lcp+1]-sh[lcp+1]).0.cmp(&(P/2))
+        (get_range(th, lcp, lcp+1) - get_range(sh, lcp, lcp+1)).0.cmp(&(P/2))
     }
 }
 
 fn concat_get_range(s: &[Hash], t: &[Hash], n: usize) -> Hash {
     let sl = s.len() - 1;
     assert!(n <= sl + t.len() - 1);
-    if n <= sl { s[n] } else { (s[sl] << n - sl) + t[n - sl] }
+    if n <= sl { get_range(s, 0, n) } else { (get_range(s, 0, sl) << n - sl) + get_range(t, 0, n - sl) }
 }
 
 pub fn concat_cmp(s: &[Hash], t: &[Hash]) -> std::cmp::Ordering {
@@ -202,6 +216,86 @@ mod tests {
                 let expected = st.cmp(&ts);
                 let actual = concat_cmp(&hashes[i], &hashes[j]);
                 assert_eq!(actual, expected);
+            }
+        }
+    }
+
+    #[test]
+    fn test_pop() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        Hash::init();
+        let vals = [0, 1, 42, 0, P / 2 - 1, 100, 0];
+        let acc = Hash::accum(vals);
+        let mut h = *acc.last().unwrap();
+        for (i, &v) in vals.iter().enumerate().rev() {
+            h = h.pop(v);
+            assert_eq!(h, acc[i]);
+        }
+    }
+
+    #[test]
+    fn test_set() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        Hash::init();
+        let base = vec![0, 5, 10, 0, P / 2 - 1];
+        let h = *Hash::accum(base.iter().copied()).last().unwrap();
+        let candidates = [0, 1, 5, 10, 999, P / 2 - 1];
+        for i in 0..base.len() {
+            for &nv in &candidates {
+                let mut modified = base.clone();
+                modified[i] = nv;
+                let expected = *Hash::accum(modified).last().unwrap();
+                let actual = h.set(base.len(), i, base[i], nv);
+                assert_eq!(actual, expected);
+            }
+        }
+    }
+
+    #[test]
+    fn test_repeat() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        Hash::init();
+        let patterns: &[&[u64]] = &[&[], &[0], &[1], &[0, 1, 0, 2]];
+        for &pat in patterns {
+            let h = (*Hash::accum(pat.iter().copied()).last().unwrap(), pat.len());
+            for k in 0..=10 {
+                let mut repeated = Vec::with_capacity(pat.len() * k);
+                for _ in 0..k {
+                    repeated.extend_from_slice(pat);
+                }
+                let expected = (*Hash::accum(repeated).last().unwrap(), pat.len() * k);
+                assert_eq!(repeat(h, k), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn test_slice_lcp_cmp_concat_cmp() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        Hash::init();
+        let s = vec![0, 1, 0, 0, 1, 1, 0, 1];
+        let sh = Hash::accum(s.iter().copied());
+        let n = s.len();
+        for l1 in 0..=n {
+            for r1 in l1..=n {
+                for l2 in 0..=n {
+                    for r2 in l2..=n {
+                        let a = &s[l1..r1];
+                        let b = &s[l2..r2];
+                        let ah = &sh[l1..=r1];
+                        let bh = &sh[l2..=r2];
+
+                        let expected_lcp = a.iter().zip(b.iter()).take_while(|(x, y)| x == y).count();
+                        assert_eq!(lcp(ah, bh), expected_lcp);
+                        assert_eq!(cmp(ah, bh), a.cmp(b));
+
+                        let mut ab = a.to_vec();
+                        ab.extend_from_slice(b);
+                        let mut ba = b.to_vec();
+                        ba.extend_from_slice(a);
+                        assert_eq!(concat_cmp(ah, bh), ab.cmp(&ba));
+                    }
+                }
             }
         }
     }
