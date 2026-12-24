@@ -22,31 +22,52 @@ pub fn replace_inf_and_truncate(mut s: String) -> String {
     res
 }
 
-pub fn debug_table<T: std::fmt::Debug>(src: &Vec<Vec<T>>, mut imax: usize, mut jmax: usize) {
+pub fn debug_table<R>(src: R, imax: usize, jmax: usize)
+where
+    R: IntoIterator,
+    R::Item: IntoIterator,
+    <R::Item as IntoIterator>::Item: std::fmt::Debug,
+{
     if !crate::cplib::LOCAL { return; }
-    
+
     use std::fmt::Write;
-    let (mut lmax, mut res) = (2, String::from("     "));
-    imax = imax.min(src.len());
-    if 0 < imax { jmax = jmax.min(src[0].len()).min(100); }
-    let tmp: Vec<Vec<String>> = (0..imax).map(|i| (0..jmax).map(|j| {
-        let s = if let Some(x) = src[i].get(j) {
-            replace_inf_and_truncate(format!("{x:?}"))
-        } else {
-            "--".into()
-        };
-        lmax = lmax.max(s.len());
-        s
-    }).collect()).collect();
-    // if lmax != 0 { jmax = jmax.min(60/lmax); }
+    let jmax_limit = jmax.min(100);
+    let mut lmax = 2;
+    let mut tmp: Vec<Vec<String>> = src
+        .into_iter()
+        .take(imax)
+        .map(|row| {
+            row.into_iter()
+                .take(jmax_limit)
+                .map(|x| {
+                    let s = replace_inf_and_truncate(format!("{x:?}"));
+                    lmax = lmax.max(s.len());
+                    s
+                })
+                .collect()
+        })
+        .collect();
+
+    let imax = tmp.len();
+    let jmax = tmp.iter().map(|r| r.len()).max().unwrap_or(0);
+    for row in &mut tmp {
+        if row.len() < jmax {
+            row.resize(jmax, "--".into());
+        }
+    }
+
+    let mut res = String::from("     ");
     for i in 0..jmax { write!(&mut res, "{i: >lmax$}  ").unwrap(); }
     res += "\n";
     for i in 0..imax {
         write!(&mut res, "{i: >2}: [").unwrap();
-        for s in &tmp[i][..jmax] { write!(&mut res, "{s: >lmax$}, ").unwrap(); }
-        res.pop(); res.pop(); res += "]\n";
+        if jmax > 0 {
+            for s in &tmp[i] { write!(&mut res, "{s: >lmax$}, ").unwrap(); }
+            res.pop(); res.pop();
+        }
+        res += "]\n";
     }
-    
+
     eprintln!("\x1b[38;5;208m--- start epr_table ---\n{res}--- end epr_table ---\n\x1b[0m");
 }
 
@@ -80,11 +101,17 @@ macro_rules! oj_local {
 
 #[macro_export]
 macro_rules! table {
-    ($t:expr, $x:expr, $y:expr) => {
-        crate::util::debug::debug_table($t, $x, $y);
-    };
+    ($t:expr, $x:expr, $y:expr) => {{
+        if $crate::LOCAL {
+            $crate::util::debug::debug_table(
+                (&$t).into_iter().map(|row| row.into_iter()),
+                $x,
+                $y,
+            );
+        }
+    }};
     ($t:expr) => {
-        table!($t, !0, !0);
+        $crate::table!($t, !0, !0);
     };
 }
 
@@ -99,4 +126,60 @@ macro_rules! print_bits {
         s.remove(0);
         epr!("{} ({})", s.chars().rev().collect::<String>(), x);
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::VecDeque;
+
+    #[test]
+    fn test_table_various_types_without_moving() {
+        let vv = vec![vec![1, 2, 3], vec![4, 5, 6]];
+        table!(vv);
+        table!(&vv);
+        table!(vv, 1, 2);
+        assert_eq!(vv.len(), 2);
+
+        let vv_non_copy = vec![vec!["a".to_string(), "b".to_string()]];
+        table!(vv_non_copy);
+        assert_eq!(vv_non_copy[0][0], "a");
+
+        let va = vec![[1, 2], [3, 4]];
+        table!(va);
+        table!(&va);
+        assert_eq!(va.len(), 2);
+
+        let aa = [[10, 20], [30, 40]];
+        table!(aa);
+        table!(&aa);
+        assert_eq!(aa[0][0], 10);
+
+        let slice_of_arrays: &[[i32; 2]] = &aa;
+        table!(slice_of_arrays);
+        table!(&slice_of_arrays);
+
+        let slice_of_vecs: &[Vec<i32>] = &vv;
+        table!(slice_of_vecs);
+
+        let vec_of_slices: Vec<&[i32]> = vec![&aa[0], &aa[1]];
+        table!(vec_of_slices);
+        assert_eq!(vec_of_slices.len(), 2);
+
+        let slice_of_slices: &[&[i32]] = &vec_of_slices;
+        table!(slice_of_slices);
+
+        let vd: VecDeque<VecDeque<i32>> = VecDeque::from([
+            VecDeque::from([1, 2]),
+            VecDeque::from([3, 4, 5]),
+        ]);
+        table!(vd);
+        assert_eq!(vd.len(), 2);
+
+        let empty: Vec<Vec<i32>> = vec![];
+        table!(empty);
+        let empty_rows: Vec<Vec<i32>> = vec![vec![], vec![]];
+        table!(empty_rows);
+
+        table!(vec![[1, 2], [3, 4]]);
+    }
 }
