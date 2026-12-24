@@ -3,6 +3,7 @@
 
 /src/
 /target/
+/log/
 /in
 /out
 /library.rs
