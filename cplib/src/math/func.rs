@@ -1,7 +1,5 @@
 use crate::gcd; // from math_internal/func
 
-
-
 /// 和が `s` である、長さ `n` の非負整数列を辞書順に返す。`res.len() == (s+n-1)! / (s! * (n-1)!)`
 // pub fn partitions(n: usize, s: usize) -> Option<Vec<Vec<usize>>> {
 //     if n == 0 && s != 0 { return None; }

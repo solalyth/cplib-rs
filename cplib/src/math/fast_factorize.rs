@@ -78,6 +78,17 @@ pub fn factorize(n: u64) -> Vec<u64> {
     res
 }
 
+/// Constraint: `1 <= n < 2^60`
+pub fn factorize_pe(n: u64) -> Vec<(u64, usize)> {
+    let mut fs = factorize(n);
+    fs.sort_unstable();
+    let mut res: Vec<(u64, usize)> = vec![];
+    for p in fs {
+        if let Some(last) = res.last_mut().filter(|e| e.0 == p) { last.1 += 1; } else { res.push((p, 1)); }
+    }
+    res
+}
+
 
 
 
@@ -112,6 +123,15 @@ mod tests {
             assert_eq!(nai_p.len() == 1, is_prime(n));
             let mut p = factorize(n); p.sort();
             assert!(nai_p == p);
+
+            let pe = factorize_pe(n);
+            assert!(pe.windows(2).all(|w| w[0].0 < w[1].0));
+            let mut expanded = vec![];
+            for (pr, e) in pe {
+                assert!(e >= 1);
+                expanded.extend(std::iter::repeat_n(pr, e));
+            }
+            assert_eq!(expanded, nai_p);
         }
     }
     
