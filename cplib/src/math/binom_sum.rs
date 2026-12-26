@@ -1,5 +1,6 @@
 use crate::math::modtable::O;
 
+/// 素数法 `p != 2` を前提とする（`n` を減らすときに 2 で割るため）。
 pub struct BinomSum {
     n: usize,
     l: usize,
@@ -22,7 +23,7 @@ impl BinomSum {
             self.n += 1;
         }
         while n < self.n {
-            assert!(p % 2 == 1);
+            assert!(p != 2);
             self.n -= 1;
             self.s = p + self.s - O.C(self.n, self.l.wrapping_sub(1)) + O.C(self.n, self.r.wrapping_sub(1));
             if self.s%2 == 1 { self.s += p; }
