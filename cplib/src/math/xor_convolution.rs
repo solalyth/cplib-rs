@@ -8,8 +8,8 @@ use std::ops::{Add, Mul, Sub};
 /// 
 /// - `v.len` が二べきでないとき
 pub fn hadamard<T: Add<Output=T> + Sub<Output=T> + Mul<Output=T> + Copy>(mut v: Vec<T>) -> Vec<T> {
+    assert!(v.len().is_power_of_two());
     let log = v.len().trailing_zeros();
-    assert!(v.len() == 1<<log);
     for d in 0..log {
         let w = 1<<d;
         for i in (0..1<<log).step_by(2*w) {

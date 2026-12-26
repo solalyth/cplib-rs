@@ -86,8 +86,8 @@ impl<Op: SegtreeOp> Segtree<Op> {
     }
     
     pub fn fold(&mut self, mut l: usize, mut r: usize) -> Op::Value {
-        l += self.len(); r = (r+self.len()).min(self.len()*2);
-        if l >= r { return Op::id_value(); }
+        l += self.len(); r = r.min(self.len()) + self.len();
+        if r <= l { return Op::id_value(); }
         let (mut vl, mut vr) = (Op::id_value(), Op::id_value());
         self.push_line(l); self.push_line(r-1);
         
@@ -101,8 +101,8 @@ impl<Op: SegtreeOp> Segtree<Op> {
     }
     
     pub fn apply(&mut self, mut l: usize, mut r: usize, lazy: Op::Lazy) {
-        l += self.len(); r = (r+self.len()).min(self.len()*2);
-        if l >= r { return; }
+        l += self.len(); r = r.min(self.len()) + self.len();
+        if r <= l { return; }
         self.push_line(l); self.push_line(r-1);
         
         let (mut s, mut t) = (l, r);
@@ -125,9 +125,9 @@ impl<Op: SegtreeOp> Segtree<Op> {
     /// 
     /// if not `l <= self.len`
     pub fn max_right(&mut self, l: usize, mut r_max: usize, f: impl Fn(&Op::Value) -> bool) -> usize {
-        assert!(l <= self.len());
         r_max = r_max.min(self.len());
-        if l == self.len() { return r_max; }
+        assert!(l <= r_max);
+        if l == r_max { return r_max; }
         let (mut r, mut val) = (l + self.len(), Op::id_value());
         self.push_line(r);
         
@@ -185,8 +185,12 @@ impl<Op: SegtreeOp> Segtree<Op> {
         if !Op::BEATS {
             Op::act(&mut self.tree[i], lazy);
         } else if !Op::act_beats(&mut self.tree[i], lazy) {
-            self.push(i);
-            self.update(i);
+            if i < self.len() {
+                self.push(i);
+                self.update(i);
+            } else {
+                Op::act(&mut self.tree[i], lazy);
+            }
         }
     }
     
@@ -223,9 +227,38 @@ impl<Op: SegtreeOp> Debug for Segtree<Op> where Op::Value: Debug {
     }
 }
 
+/// 遅延が未伝搬のときは古い値を返すため、事前に [`Segtree::push_all`] を呼ぶこと。
 impl<Op: SegtreeOp, I: SliceIndex<[Op::Value]>> Index<I> for Segtree<Op> {
     type Output = I::Output;
     fn index(&self, index: I) -> &Self::Output {
         Index::index(&self.tree[self.len()..], index)
+    }
+}
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct BeatsLeaf;
+    impl SegtreeOp for BeatsLeaf {
+        const BEATS: bool = true;
+        type Value = i64;
+        type Lazy = i64;
+        fn id_value() -> Self::Value { 0 }
+        fn prod_value(l: &Self::Value, r: &Self::Value) -> Self::Value { l + r }
+        fn id_lazy() -> Self::Lazy { 0 }
+        fn prod_lazy(l: &mut Self::Lazy, r: &Self::Lazy) { *l += r; }
+        fn act(v: &mut Self::Value, f: &Self::Lazy) { *v += f; }
+        fn act_beats(_v: &mut Self::Value, _f: &Self::Lazy) -> bool { false }
+    }
+
+    #[test]
+    fn test_segtree_beats_leaf_and_max_right() {
+        let mut seg = BeatsLeaf::segtree_iter([1, 2, 3, 4]);
+        seg.apply(0, 4, 10);
+        assert_eq!(seg.fold(0, !0), 50);
+        assert_eq!(seg.max_right(2, 2, |&v| v <= 100), 2);
     }
 }

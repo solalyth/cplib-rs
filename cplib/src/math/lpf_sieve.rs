@@ -40,7 +40,15 @@ impl LpfSieve {
     
     fn max(&self) -> usize { self.table.len()-1 }
     pub fn primes(&self) -> &[usize] { &self.primes }
-    pub fn is_prime(&self, n: usize) -> bool { assert!(n != 0); n != 1 && self.fact(n)[0].0 == n }
+    pub fn is_prime(&self, n: usize) -> bool {
+        assert!(1 <= n && n <= self.max().saturating_mul(self.max()));
+        if n <= self.max() { return 2 <= n && self.table[n] & MASK == 0; }
+        for &p in &self.primes {
+            if n < p * p { break; }
+            if n % p == 0 { return false; }
+        }
+        true
+    }
     
     /// `(p, e, n/p^e)` を返す。
     /// 
@@ -110,7 +118,7 @@ impl LpfSieve {
     /// Euler's totient function `φ(i)` の `..=n` までのテーブルを計算する。ただし `totient[0] == 0` となっている。
     pub fn totient(&self, n: usize) -> Vec<usize> {
         let mut res = vec![0; n+1];
-        res[1] = 1;
+        if 1 <= n { res[1] = 1; }
         for i in 2..=n {
             let (lpf, exp, _nx) = self.data(i);
             res[i] = res[i/lpf] * if exp == 1 { lpf-1 } else { lpf };
@@ -121,11 +129,29 @@ impl LpfSieve {
     /// Mobius function `μ(i)` の `..=n` までのテーブルを計算する。ただし `mobius[0] == 0` となっている。
     pub fn mobius(&self, n: usize) -> Vec<i64> {
         let mut res = vec![0; n+1];
-        res[1] = 1;
+        if 1 <= n { res[1] = 1; }
         for i in 2..=n {
             let (_, exp, nx) = self.data(i);
             if exp == 1 { res[i] = -res[nx]; }
         }
         res
+    }
+}
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_lpf_sieve_is_prime_and_zero() {
+        let s = LpfSieve::new(20);
+        assert_eq!(s.totient(0), vec![0]);
+        assert_eq!(s.mobius(0), vec![0]);
+        for n in 1..=400 {
+            let want = 2 <= n && (2..n).all(|d| n % d != 0);
+            assert_eq!(s.is_prime(n), want, "n={n}");
+        }
     }
 }

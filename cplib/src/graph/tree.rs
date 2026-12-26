@@ -45,6 +45,7 @@ impl Tree {
         }
         e.idx.pop();
         par[root] = !0; ord.push(root); ord.reverse();
+        assert_eq!(ord.len(), n);
         
         Self { n, root, par, ord, e, .. Default::default() }
     }
@@ -228,7 +229,8 @@ mod tests {
                     for i in 0..N {
                         let lca = T.lca(s, i);
                         let mut t = X[lca];
-                        for (l, r) in [T.euler_query_down(s, lca), T.euler_query_up(lca, i)] {
+                        for (l, r) in [T.euler_query_down(s, lca), T.euler_query_up(i, lca)] {
+                            assert!(l <= r);
                             t ^= S[r] ^ S[l];
                         }
                         assert!(dp[i] == t);
@@ -259,5 +261,11 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    #[should_panic]
+    fn tree_rejects_disconnected_cycle() {
+        let _ = Tree::new(3, [(0, 1), (1, 2), (2, 0), (3, 4)]);
     }
 }

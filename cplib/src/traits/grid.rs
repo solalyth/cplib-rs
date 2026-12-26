@@ -32,6 +32,7 @@ impl Grid for [usize; 2] {
     
     /// `h*w` グリッド内で `t` 回だけ時計回りに回転させる。
     fn rotate(self, h: usize, w: usize, t: i64) -> Self {
+        assert!(0 < h && 0 < w);
         let [i, j] = self;
         match t.rem_euclid(4) {
             0 => [i, j],

@@ -35,6 +35,7 @@ impl HLD {
     }
     
     pub fn ord(&self) -> impl DoubleEndedIterator<Item = usize> { self.ord.iter().cloned() }
+    pub fn inv(&self, i: usize) -> usize { self.inv[i] }
     
     pub fn hld_query(&self, mut i: usize, p: usize, pflg: bool) -> impl Iterator<Item = (usize, usize)> {
         std::iter::from_fn(move || {
@@ -107,7 +108,7 @@ mod tests {
             for (idx, &v) in hld.ord.iter().enumerate() {
                 assert!(!seen[v]);
                 seen[v] = true;
-                assert_eq!(hld.inv[v], idx);
+                assert_eq!(hld.inv(v), idx);
             }
             for i in 0..N {
                 if !hld.tree[i].is_empty() {

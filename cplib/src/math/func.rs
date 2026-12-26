@@ -75,11 +75,27 @@ pub fn into_uv([x, y]: [i128; 2], p: i128, q: i128) -> [i128; 2] {
 
 
 pub fn safe_binom(n: usize, mut k: usize) -> usize {
+    const INF: usize = 1<<60;
     if n < k { return 0; }
     if n-k < k { k = n-k; }
     let mut r = 1usize;
     for i in 0..k {
-        if let Some(x) = r.checked_mul(n-i) { r = x/(i+1); } else { return 1<<60; }
+        r = ((r as u128 * (n-i) as u128) / (i+1) as u128).min(INF as u128) as usize;
+        if r == INF { return INF; }
     }
     r
+}
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_safe_binom_cap() {
+        assert_eq!(safe_binom(64, 32), 1 << 60);
+        assert_eq!(safe_binom(65, 32), 1 << 60);
+        assert_eq!(safe_binom(60, 30), 118_264_581_564_861_424);
+    }
 }

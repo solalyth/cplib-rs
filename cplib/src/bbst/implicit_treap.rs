@@ -197,7 +197,7 @@ impl<Op: ImplicitTreapOp> ImplicitTreap<Op> {
     }
 
     /// `[f(l..r), f(l..r+1)] == [true, false]` である `r` を一つ返す。
-    /// ただし `f(l..l) == true`, `f(l..len+1) == false` であるとする。
+    /// ただし `f(l..l) == true`, `f(l..len+1) == false` かつ `f` は単調であるとする（非単調の場合は未定義動作）。
     ///
     /// # Panics
     ///
@@ -240,7 +240,7 @@ impl<Op: ImplicitTreapOp> ImplicitTreap<Op> {
     }
 
     /// `[f(l-1..r), f(l..r)] == [false, true]` である `l` を 1 つ返す。
-    /// ただし `f(-1..r) == false`, `f(r..r) == true` とする。
+    /// ただし `f(-1..r) == false`, `f(r..r) == true` かつ `f` は単調であるとする（非単調の場合は未定義動作）。
     ///
     /// # Panics
     ///

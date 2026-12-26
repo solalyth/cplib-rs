@@ -22,6 +22,7 @@ impl BinomSum {
             self.n += 1;
         }
         while n < self.n {
+            assert!(p % 2 == 1);
             self.n -= 1;
             self.s = p + self.s - O.C(self.n, self.l.wrapping_sub(1)) + O.C(self.n, self.r.wrapping_sub(1));
             if self.s%2 == 1 { self.s += p; }

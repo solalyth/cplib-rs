@@ -17,19 +17,17 @@ pub struct Buffer {
 
 impl Buffer {
     fn print(&mut self) {
+        if self.buf.is_empty() && self.prev == Previous::LineHead {
+            if crate::cplib::LOCAL { eprint!("\x1b[32m"); eprintln!("(empty)"); eprint!("\x1b[0m"); }
+            return;
+        }
         if replace(&mut self.prev, Previous::LineHead) == Previous::LineHead { self.buf.pop(); }
         if crate::cplib::LOCAL {
             eprint!("\x1b[32m");
-            if self.buf.is_empty() {
-                eprintln!("(empty)");
-            } else {
-                println!("{}", self.buf);
-            }
+            println!("{}", self.buf);
             eprint!("\x1b[0m");
         } else {
-            if !self.buf.is_empty() {
-                println!("{}", self.buf);
-            }
+            println!("{}", self.buf);
         }
         self.buf.clear();
     }
@@ -111,12 +109,9 @@ macro_rules! impl_outs {
             type Output = Self;
             fn shl(self, _: end) -> Self::Output {
                 unsafe {
-                    if BUFFER.endp {
-                        BUFFER.print();
-                    } else {
-                        BUFFER.buf += "\n";
-                        BUFFER.prev = Previous::LineHead;
-                    }
+                    BUFFER.buf += "\n";
+                    BUFFER.prev = Previous::LineHead;
+                    if BUFFER.endp { BUFFER.print(); }
                 }
                 self
             }

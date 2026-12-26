@@ -48,3 +48,21 @@ macro_rules! binary_search {
         if 1<$high.wrapping_sub($low) { Some($high.wrapping_add($low)/2) } else { None }
     }
 }
+
+
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn test_binary_search_neg1_usize() {
+        for n in 0..=10usize {
+            for target in 0..=n {
+                let (mut ok, mut ng) = (!0usize, n);
+                while let Some(m) = crate::binary_search!(ok, ng) {
+                    if m < target { ok = m; } else { ng = m; }
+                }
+                assert_eq!(ng, target);
+            }
+        }
+    }
+}

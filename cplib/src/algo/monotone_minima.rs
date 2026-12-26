@@ -1,4 +1,4 @@
-const INF: i64 = 1<<62;
+const INF: i64 = i64::MAX;
 
 /// `f` が monotone であることを仮定して `ans[i] = min_{j} f(i, j)` を求める。
 /// `(i, j)` のスライド回数は `O((H+W) log H)` 回。

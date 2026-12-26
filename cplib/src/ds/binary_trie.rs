@@ -38,8 +38,9 @@ impl<const B: usize> BinaryTrie<B> {
         self.cnt[p]
     }
     
-    /// `sum(cnt[0..r]) <= n` なる最大の `r` を返す。
+    /// `sum(cnt[0..r]) <= n` なる最大の `r` を返す。`n < 0` のときは `0` を返す。
     pub fn lower_bound(&self, mut n: i64, xor: usize) -> usize {
+        if n < 0 { return 0; }
         if self.cnt[0] <= n { return 1<<B; }
         let mut res = 0;
         let mut p = 0;
@@ -65,5 +66,21 @@ impl<const B: usize> BinaryTrie<B> {
             if p == !0 { break; }
         }
         res
+    }
+}
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_binary_trie_lower_bound_neg() {
+        let mut bt = BinaryTrie::<3>::new();
+        bt.add(4, 1, 0);
+        assert_eq!(bt.lower_bound(-1, 0), 0);
+        assert_eq!(bt.lower_bound(0, 0), 4);
+        assert_eq!(bt.lower_bound(1, 0), 8);
     }
 }

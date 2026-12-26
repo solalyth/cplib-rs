@@ -1,3 +1,5 @@
+//! TODO: いつか設計から見直す（`minkowski_sum` は `x[0]`/`y[0]` が `(x, y)` 最小点であることを前提としており、平行辺のマージも行わない）。
+
 pub use crate::cplib::geo_int::base::*;
 
 pub fn upper_hull(mut ps: Vec<Point>) -> Vec<Point> {

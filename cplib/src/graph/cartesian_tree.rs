@@ -8,6 +8,7 @@ pub struct CartesianTree {
 impl CartesianTree {
     pub fn new<T: PartialOrd>(rank: &[T], root_min: bool) -> Self {
         let n = rank.len();
+        assert!(0 < n);
         let (mut l, mut r, mut stk, mut order) = (vec![!0; n], vec![!0; n], vec![0], vec![]);
         for i in 1..n {
             while let Some(j) = stk.pop() {

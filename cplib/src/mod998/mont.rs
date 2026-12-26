@@ -28,6 +28,7 @@ pub const fn mul(x: u32, y: u32) -> u32 { f(x as u64 * y as u64) }
 
 
 
+/// `PartialOrd` / `Ord` は Montgomery 内部表現の比較（大小比較ではなく `BTreeMap` 等のキー用）。
 #[derive(Clone, Copy, PartialOrd, Ord, PartialEq, Eq, Hash, Default)]
 pub struct Fp(pub u32);
 type MaxInt = i64;

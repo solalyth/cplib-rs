@@ -17,7 +17,7 @@ macro_rules! nest {
     // [$l:tt @for $r:tt] => {};
     // [$ev:expr @for $i:tt in $rg:expr] => { $rg.into_iter().map(|$i| $ev).collect::<Vec<_>>() };
     
-    [$($v:expr),*] => { std::vec![$($v),*] };
+    [$($v:expr),* $(,)?] => { std::vec![$($v),*] };
     [$e:expr; $n:expr] => { std::vec![$e; $n] };
     [$e:expr; $n:expr $(;$m:expr)+] => { std::vec![crate::nest![$e $(;$m)+]; $n] };
     
@@ -99,5 +99,10 @@ mod tests {
         let mut u = vec![10usize, 20];
         crate::vadd!(u, -1);
         assert_eq!(u, vec![9, 19]);
+    }
+
+    #[test]
+    fn test_nest_trailing_comma() {
+        assert_eq!(crate::nest![1, 2, 3,], vec![1, 2, 3]);
     }
 }

@@ -12,6 +12,7 @@ pub trait SplayTreeOp: Sized {
     const BEATS: bool = false;
 
     type Value: Clone;
+    /// `Lazy` が ZST (`size_of == 0`) のときは遅延伝搬を行わない仕様。
     type Lazy: Clone;
 
     fn id_value() -> Self::Value;
@@ -191,7 +192,7 @@ impl<Op: SplayTreeOp> SplayTree<Op> {
     }
 
     /// `[f(l..r), f(l..r+1)] == [true, false]` である `r` を一つ返す。
-    /// ただし `f(l..l) == true`, `f(l..len+1) == false` であるとする。
+    /// ただし `f(l..l) == true`, `f(l..len+1) == false` かつ `f` は単調であるとする（非単調の場合は未定義動作）。
     ///
     /// # Panics
     ///
@@ -236,7 +237,7 @@ impl<Op: SplayTreeOp> SplayTree<Op> {
     }
 
     /// `[f(l-1..r), f(l..r)] == [false, true]` である `l` を 1 つ返す。
-    /// ただし `f(-1..r) == false`, `f(r..r) == true` とする。
+    /// ただし `f(-1..r) == false`, `f(r..r) == true` かつ `f` は単調であるとする（非単調の場合は未定義動作）。
     ///
     /// # Panics
     ///

@@ -76,13 +76,13 @@ where
 #[macro_export]
 macro_rules! epr {
     ($($args:tt)*) => {{
-        use crate::util::debug::EPR_COUNT;
-        if $crate::LOCAL && unsafe {EPR_COUNT} < 300 {
+        use crate::util::debug::{EPR_COUNT, EPR_LIMIT};
+        if $crate::LOCAL && unsafe {EPR_COUNT < EPR_LIMIT} {
             eprintln!("\x1b[31m{}\x1b[0m", crate::util::debug::replace_inf_and_truncate(format!($($args)*)));
             // eprintln!("\x1b[31m{}\x1b[0m", format!($($args)*));
             unsafe {
                 EPR_COUNT += 1;
-                if EPR_COUNT == 300 {
+                if EPR_COUNT == EPR_LIMIT {
                     eprintln!("\x1b[31mepr skipped\x1b[0m");
                 }
             }
