@@ -168,10 +168,12 @@ impl Debug for Rational {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result { write!(f, "{}", self.0) }
 }
 
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mod998::mont::Fp;
+    use ac_library::ModInt998244353 as Fp;
 
     #[test]
     fn test_rational_ops() {
@@ -188,7 +190,7 @@ mod tests {
         x *= &b;
         x /= 4;
         assert_eq!(format!("{x}"), "10/3");
-        assert_eq!(x.val(), ((Fp::new(5) + 2 - Fp::new(1) / 3) * 2 / 4).val());
+        assert_eq!(x.val(), ((Fp::new(5) + Fp::new(2) - Fp::new(1) / Fp::new(3)) * Fp::new(2) / Fp::new(4)).val());
 
         assert_eq!(c.pow(3u64), Rational::from_ratio(27, 8));
         assert_eq!(c.pow(3usize), Rational::from_ratio(27, 8));

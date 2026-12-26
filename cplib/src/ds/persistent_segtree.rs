@@ -79,21 +79,26 @@ impl<Op: PersistentSegtreeOp> PersistentSegtree<Op> {
         &self.pool[root].0
     }
     
-    pub fn set(&mut self, mut root: usize, idx: usize, f: impl FnOnce(&mut Op::Value)) -> usize {
-        assert!(idx < self.len());
-        let rt = self.pool.len();
-        for d in (0..self.depth-1).rev() {
-            self.push(root);
-            let mut t = self.pool[root].clone();
-            t.2[idx>>d & 1] = self.pool.len()+1;
+    fn _set(&mut self, p: usize, idx: usize, d: usize, f: impl FnOnce(&mut Op::Value)) -> usize {
+        if d == 0 {
+            let mut t = self.pool[p].clone();
+            f(&mut t.0);
             self.pool.push(t);
-            root = self.pool[root].2[idx>>d & 1];
+            return self.pool.len() - 1;
         }
-        let mut t = self.pool[root].clone();
-        f(&mut t.0);
+        self.push(p);
+        let mut t = self.pool[p].clone();
+        let dir = idx >> (d - 1) & 1;
+        t.2[dir] = self._set(t.2[dir], idx, d - 1, f);
+        let rt = self.pool.len();
         self.pool.push(t);
-        for i in (0..self.depth-1).rev() { self.update(rt+i); }
+        self.update(rt);
         rt
+    }
+
+    pub fn set(&mut self, root: usize, idx: usize, f: impl FnOnce(&mut Op::Value)) -> usize {
+        assert!(idx < self.len());
+        self._set(root, idx, self.depth - 1, f)
     }
     
     fn _fold(&mut self, root: usize, l: usize, r: usize, d: usize) -> Op::Value {
@@ -146,5 +151,34 @@ impl<Op: PersistentSegtreeOp> PersistentSegtree<Op> {
         r = r.min(self.len());
         if r <= l { return root; }
         self._apply(root, l, r, self.depth-1, &lazy)
+    }
+}
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct RangeAddSum;
+    impl PersistentSegtreeOp for RangeAddSum {
+        type Value = (i64, i64);
+        type Lazy = i64;
+        fn id_value() -> Self::Value { (0, 0) }
+        fn prod_value(l: &Self::Value, r: &Self::Value) -> Self::Value { (l.0 + r.0, l.1 + r.1) }
+        fn act_value(v: &mut Self::Value, f: &Self::Lazy) { v.0 += v.1 * f; }
+        fn prod_lazy(l: &mut Self::Lazy, r: &Self::Lazy) { *l += r; }
+    }
+
+    #[test]
+    fn test_set_after_apply() {
+        let mut seg = RangeAddSum::segtree_new(4);
+        let r0 = seg.extend([(0, 1); 4].into_iter());
+        let r1 = seg.apply(r0, 0, 4, 1);
+        let r2 = seg.set(r1, 0, |v| v.0 += 10);
+        assert_eq!(seg.fold(r0, 0, 4).0, 0);
+        assert_eq!(seg.fold(r1, 0, 4).0, 4);
+        assert_eq!(seg.fold(r2, 0, 4).0, 14);
+        assert_eq!(seg.get(r2, 0).0, 11);
     }
 }

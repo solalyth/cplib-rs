@@ -85,6 +85,10 @@ impl ConvexHullTrick {
             if sep((a, b), rnx.ab()) < rnx.r.0 { qr = sep((a, b), rnx.ab()); break; }
             del.push(rnx.a);
         }
+
+        if let Some(l) = l {
+            if qr <= sep(l.ab(), (a, b)) { return; }
+        }
         
         for a in del { self.set.remove(&a); }
         
@@ -99,5 +103,48 @@ impl ConvexHullTrick {
     pub fn query(&self, x: i64) -> i64 {
         let (a, b) = self.set.range(I64(x)..).next().unwrap().ab();
         a*x + b
+    }
+}
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_cht_set_dominated_line() {
+        let mut cht = ConvexHullTrick::new();
+        for a in -10..0 {
+            cht.add_line(a, -a * a * 10);
+        }
+        cht.add_line(0, 17);
+        cht.add_line(10, 0);
+        cht.add_line(9, 0);
+        for a in 11..30 {
+            cht.add_line(a, -a * a);
+        }
+        assert!(cht.set.iter().map(|l| l.r.0).is_sorted(), "unsorted r: {:?}", cht.set);
+        assert_eq!(cht.query(1), 17);
+    }
+
+    #[test]
+    fn test_cht_set_random() {
+        use rand::{Rng, SeedableRng};
+        let mut rng = rand::rngs::StdRng::seed_from_u64(2);
+        for _ in 0..100 {
+            let mut cht = ConvexHullTrick::new();
+            let mut lines = vec![];
+            for _ in 0..30 {
+                let (a, b) = (rng.random_range(-20..=20), rng.random_range(-100..=100));
+                cht.add_line(a, b);
+                lines.push((a, b));
+                assert!(cht.set.iter().map(|l| l.r.0).is_sorted());
+                for x in -30..=30 {
+                    let want = lines.iter().map(|&(a, b)| a * x + b).max().unwrap();
+                    assert_eq!(cht.query(x), want);
+                }
+            }
+        }
     }
 }

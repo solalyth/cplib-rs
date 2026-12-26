@@ -104,6 +104,7 @@ mod tests {
 
     #[test]
     fn test_table_matches_modtable() {
+        let _g = crate::math::modtable::TEST_LOCK.lock().unwrap();
         OldO.set(P as usize);
         let mut rng = rng();
         for _ in 0..1000 {
@@ -118,7 +119,7 @@ mod tests {
             assert_eq!(O.color(n, k).val() as usize, OldO.color(n, k));
 
             let gk = rng.random_range(-5..=20);
-            assert_eq!(O.grid_line(n, k, gk).val() as usize, OldO.grid_line(n, k, gk) % P as usize);
+            assert_eq!(O.grid_line(n, k, gk).val() as usize, OldO.grid_line(n, k, gk));
 
             let m = rng.random_range(0..=8);
             let ks: Vec<usize> = (0..m).map(|_| rng.random_range(0..=50)).collect();

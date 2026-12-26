@@ -46,20 +46,37 @@ macro_rules! uint {
             }
 
             fn ceil(self, rhs: Self) -> ($t, $t) {
-                let q = (self+rhs-1)/rhs;
-                (q, q*rhs-self)
+                let (q, r) = (self/rhs, self%rhs);
+                if 0 < r { (q+1, rhs-r) } else { (q, 0) }
             }
         }
 
         impl UIntUtil for $t {
             fn width(self) -> usize { if self == 0 {0} else {self.ilog2() as usize+1} }
             fn test(self, n: usize) -> bool { n < <$t>::BITS as usize && self>>n&1 == 1 }
-            fn rev(self, n: usize) -> Self { self.reverse_bits() >> <$t>::BITS as usize-n }
-            fn mask(self, n: usize) -> Self { self & ((1<<n)-1) }
+            fn rev(self, n: usize) -> Self { if n == 0 { 0 } else { self.reverse_bits() >> (<$t>::BITS as usize - n) } }
+            fn mask(self, n: usize) -> Self { if <$t>::BITS as usize <= n { self } else { self & ((1<<n)-1) } }
             
-            fn dbg(self, n: usize) -> String { (0..n).rev().map(|i| ['0', '1'][self as usize>>i & 1]).collect() }
+            fn dbg(self, n: usize) -> String { (0..n).rev().map(|i| if self.test(i) { '1' } else { '0' }).collect() }
         }
     )+};
 }
 
 uint!(u32, u64, u128, usize);
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_uint_edge_cases() {
+        assert_eq!(u64::MAX.ceil(2), (1u64 << 63, 1));
+        assert_eq!(0x1234_5678_9abc_def0u64.mask(64), 0x1234_5678_9abc_def0u64);
+        assert_eq!(0x1234u64.rev(0), 0);
+        let s = (1u128 << 70).dbg(71);
+        assert_eq!(s.len(), 71);
+        assert!(s.starts_with('1'));
+    }
+}

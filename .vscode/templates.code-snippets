@@ -114,7 +114,7 @@
 			"\t\tlet k = \\$k;",
 			"\t\tfor i in 0..N {",
 			"\t\t\tfor j in 0..N {",
-			"\t\t\t\tchmax!(E[i][j]; (E[i][k]+E[k][j]).max(-1i64<<60));",
+			"\t\t\t\tchmax!(E[i][j], (E[i][k]+E[k][j]).max(-1i64<<60));",
 			"\t\t\t}",
 			"\t\t}",
 			"\t};",
@@ -131,7 +131,7 @@
 			"",
 			"for n in 0..2*N {",
 			"\tfor &(u, v, w) in &E {",
-			"\t\tif chmin!(d[v]; (d[u]+w).max(-inf)) && N <= n { d[v] = -inf; }",
+			"\t\tif chmin!(d[v], (d[u]+w).max(-inf)) && N <= n { d[v] = -inf; }",
 			"\t}",
 			"}",
 		]

@@ -59,7 +59,8 @@ impl Fp {
     #[allow(static_mut_refs)]
     pub fn _calc(n: usize) { unsafe {
         if n <= INV.len() { return; }
-        let mut m = n.max(INV.len()*2);
+        assert!(n <= P as usize);
+        let mut m = n.max(INV.len()*2).min(P as usize - 1);
         if INV.is_empty() { INV = vec![Fp(0), Fp::raw(1)]; m = m.max(1000); }
         for i in INV.len()..=m {
             let t = -INV[P as usize % i] * Fp::raw((P as usize / i) as _);

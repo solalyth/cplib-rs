@@ -23,7 +23,7 @@
 /// `N <= x(x+1)` ならば `floor(N/i) = x` となる `i` が高々 1 つであることが示せる。上の実装だと `B = sqrt(N)+1` とすればよい。
 pub fn quotient_floor(n: usize) -> Vec<(usize, usize, usize)> {
     let mut res = vec![];
-    let b = (n as f64).sqrt() as usize + 1;
+    let b = n.isqrt() + 1;
     for i in 1..=n/b {
         res.push((i, i+1, n/i));
     }
@@ -46,12 +46,13 @@ pub fn quotient_floor(n: usize) -> Vec<(usize, usize, usize)> {
 /// 
 /// `N <= (x-1)x` ならば `ceil(N/i) = x` となる `i` が高々 1 つであることが示せる。
 pub fn quotient_ceil(n: usize) -> Vec<(usize, usize, usize)> {
+    if n == 0 { return vec![]; }
     let mut res = vec![];
-    let b = (n as f64).sqrt() as usize+2;
+    let b = n.isqrt() + 2;
     for i in 1..(n+b-1)/b {
         res.push((i, i+1, (n+i-1)/i));
     }
-    for x in (2..b).rev() {
+    for x in (2..=b).rev() {
         let l = (n+x-1)/x;
         let r = (n+x-2)/(x-1);
         if l != r { res.push((l, r, x)); }
@@ -59,4 +60,29 @@ pub fn quotient_ceil(n: usize) -> Vec<(usize, usize, usize)> {
     res.push((n, n+1, 1));
     // debug_assert!(res.windows(2).all(|w| w[0].1 == w[1].0 && w[0].2 > w[1].2));
     res
+}
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_quotient_ceil() {
+        assert_eq!(quotient_ceil(0), vec![]);
+        for n in 1..=100 {
+            let res = quotient_ceil(n);
+            let mut cur = 1;
+            for &(l, r, x) in &res {
+                assert_eq!(l, cur);
+                assert!(l < r);
+                for i in l..r {
+                    assert_eq!((n + i - 1) / i, x, "n={n}, i={i}");
+                }
+                cur = r;
+            }
+            assert_eq!(cur, n + 1, "n={n}, res={res:?}");
+        }
+    }
 }

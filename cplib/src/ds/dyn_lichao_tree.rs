@@ -275,7 +275,7 @@ impl DynLiChaoTree {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand::{RngExt, SeedableRng};
+    use rand::{Rng, SeedableRng};
 
     #[test]
     fn test_basic_min_max() {

@@ -76,6 +76,9 @@ impl Line {
     }
     
     pub fn is_parallel(self, l: Line) -> bool { self.a*l.b == self.b*l.a }
+    /// 2 直線の交点 `(p, d)`（実際の座標は `p / d`, `0 < d`）を返す。
+    ///
+    /// 中間値・戻り値の分子は座標の大きさ `X` に対して最大 `O(X^3)`（`4 * X^3` 程度）になるため、`Int = i64` では `|x|, |y| <= 1e6` 程度を前提とする。
     pub fn cross_point(self, l: Line) -> Option<(Point, Int)> {
         if self.is_parallel(l) { return None; }
         let mut d = self.a*l.b - self.b*l.a;
@@ -94,12 +97,49 @@ impl Segment {
     pub fn dir(self) -> Point { self.1 - self.0 }
     
     pub fn is_intersect(self, s: Segment) -> bool {
-        let f = Point::ccw(self.0, self.1, s.0) * Point::ccw(self.0, self.1, s.1) <= 0;
-        let g = Point::ccw(s.0, s.1, self.0) * Point::ccw(s.0, s.1, self.1) <= 0;
+        let bbox = self.0.x.min(self.1.x) <= s.0.x.max(s.1.x)
+            && s.0.x.min(s.1.x) <= self.0.x.max(self.1.x)
+            && self.0.y.min(self.1.y) <= s.0.y.max(s.1.y)
+            && s.0.y.min(s.1.y) <= self.0.y.max(self.1.y);
+        if !bbox { return false; }
+        let ccw = |a: Point, b: Point, c: Point| (b - a).cross(c - a).signum();
+        let f = ccw(self.0, self.1, s.0) * ccw(self.0, self.1, s.1) <= 0;
+        let g = ccw(s.0, s.1, self.0) * ccw(s.0, s.1, self.1) <= 0;
         f && g
     }
     
     pub fn is_parallel(self, s: Segment) -> bool {
         self.dir().cross(s.dir()) == 0
+    }
+}
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_segment_intersect_collinear_and_degenerate() {
+        let s1 = Segment(Point::new(0, 0), Point::new(1, 0));
+        let s2 = Segment(Point::new(2, 0), Point::new(3, 0));
+        assert!(!s1.is_intersect(s2));
+
+        let s3 = Segment(Point::new(1, 0), Point::new(3, 0));
+        assert!(s1.is_intersect(s3));
+
+        let p_on = Segment(Point::new(1, 0), Point::new(1, 0));
+        assert!(p_on.is_intersect(s1));
+        assert!(!p_on.is_intersect(s2));
+    }
+
+    #[test]
+    fn test_line_cross_point() {
+        let l1 = Line::from_point(Point::new(0, 0), Point::new(100_000, 1));
+        let l2 = Line::from_point(Point::new(100_000, 0), Point::new(0, 100_000));
+        let (p, d) = l1.cross_point(l2).unwrap();
+        assert!(0 < d);
+        assert_eq!(l1.a as i128 * p.x as i128 + l1.b as i128 * p.y as i128 + l1.c as i128 * d as i128, 0);
+        assert_eq!(l2.a as i128 * p.x as i128 + l2.b as i128 * p.y as i128 + l2.c as i128 * d as i128, 0);
     }
 }

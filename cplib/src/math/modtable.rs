@@ -14,6 +14,7 @@ pub struct _O;
 #[allow(non_snake_case, static_mut_refs)]
 impl _O {
     pub fn set(&self, p: usize) {
+        assert!(2 <= p);
         unsafe {
             if p == P { return; }
             (P, INV, F, FINV) = (p, vec![0, 1], vec![1, 1], vec![1, 1]);
@@ -27,7 +28,7 @@ impl _O {
             let len = F.len();
             if n < len { return; }
             assert!(n < P);
-            n = n.max(len*2)+1;
+            n = (n.max(len*2)+1).min(P);
             
             for i in len..n {
                 INV.push(P - (P/i*INV[P%i] % P));
@@ -60,7 +61,7 @@ impl _O {
     /// `(0, 0) -> (a, b)` (always `y <= x + k`)
     pub fn grid_line(&self, a: usize, b: usize, k: i64) -> usize {
         if !(0 <= k && b as i64 <= a as i64 + k) { return 0; }
-        self.C(a+b, a) + unsafe {P} - self.C(a+b, (a as i64 + k + 1) as usize)
+        (self.C(a+b, a) + unsafe {P} - self.C(a+b, (a as i64 + k + 1) as usize)) % unsafe {P}
     }
     
     // pub fn C_naive(&self, n: usize, mut k: usize) -> usize {
@@ -78,4 +79,27 @@ impl _O {
     pub fn FINV(&self, n: usize) -> usize { a!(n, FINV[n]) }
     pub fn INV(&self, n: usize) -> usize { a!(n, INV[n]) }
     pub fn MOD(&self) -> usize { unsafe { P } }
+}
+
+
+
+#[cfg(test)]
+pub(crate) static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_modtable_grid_line_and_small_p() {
+        let _g = TEST_LOCK.lock().unwrap();
+        O.set(998244353);
+        assert_eq!(O.grid_line(3, 3, 0), 5);
+
+        O.set(151);
+        let _ = O.C(110, 5);
+        assert_eq!(O.C(150, 150), 1);
+        assert!(O.INV(150) < 151);
+        O.set(998244353);
+    }
 }

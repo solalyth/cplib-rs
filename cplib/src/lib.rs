@@ -166,5 +166,4 @@ pub mod util {
     
     pub mod order;
     pub mod clock;
-    pub mod rational;
 }

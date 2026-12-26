@@ -46,6 +46,7 @@ mod sys {
                 if ptr != (!0usize as *mut u8) {
                     return std::slice::from_raw_parts(ptr, len as usize);
                 }
+                lseek(0, 0, 0);
             }
             let mut buf = Vec::with_capacity(1 << 16);
             let mut tmp = [0u8; 1 << 16];
@@ -144,6 +145,7 @@ impl<'a> FastInput<'a> {
         self.ptr >= self.end
     }
 
+    // shortcut: assumes valid non-EOF input for max speed, add bounds check if untrusted input is ever parsed
     #[inline(always)]
     pub fn byte(&mut self) -> u8 {
         self.skip_ws();

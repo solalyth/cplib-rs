@@ -3,14 +3,15 @@
 
 pub use crate::mod998::mont::Fp;
 
-const R: [Fp; 22] = [Fp::raw(911660635), Fp::raw(509520358), Fp::raw(369330050), Fp::raw(332049552), Fp::raw(983190778), Fp::raw(123842337), Fp::raw(238493703), Fp::raw(975955924), Fp::raw(603855026), Fp::raw(856644456), Fp::raw(131300601), Fp::raw(842657263), Fp::raw(730768835), Fp::raw(942482514), Fp::raw(806263778), Fp::raw(151565301), Fp::raw(510815449), Fp::raw(503497456), Fp::raw(743006876), Fp::raw(741047443), Fp::raw(56250497), Fp::raw(867605899)];
-const IR: [Fp; 22] = [Fp::raw(86583718), Fp::raw(372528824), Fp::raw(373294451), Fp::raw(645684063), Fp::raw(112220581), Fp::raw(692852209), Fp::raw(155456985), Fp::raw(797128860), Fp::raw(90816748), Fp::raw(860285882), Fp::raw(927414960), Fp::raw(354738543), Fp::raw(109331171), Fp::raw(293255632), Fp::raw(535113200), Fp::raw(308540755), Fp::raw(121186627), Fp::raw(608385704), Fp::raw(438932459), Fp::raw(359477183), Fp::raw(824071951), Fp::raw(103369235)];
+// index 22 is a dummy slot read only on the final chunk of len == 1<<23, after which r is unused
+const R: [Fp; 23] = [Fp::raw(911660635), Fp::raw(509520358), Fp::raw(369330050), Fp::raw(332049552), Fp::raw(983190778), Fp::raw(123842337), Fp::raw(238493703), Fp::raw(975955924), Fp::raw(603855026), Fp::raw(856644456), Fp::raw(131300601), Fp::raw(842657263), Fp::raw(730768835), Fp::raw(942482514), Fp::raw(806263778), Fp::raw(151565301), Fp::raw(510815449), Fp::raw(503497456), Fp::raw(743006876), Fp::raw(741047443), Fp::raw(56250497), Fp::raw(867605899), Fp::raw(1)];
+const IR: [Fp; 23] = [Fp::raw(86583718), Fp::raw(372528824), Fp::raw(373294451), Fp::raw(645684063), Fp::raw(112220581), Fp::raw(692852209), Fp::raw(155456985), Fp::raw(797128860), Fp::raw(90816748), Fp::raw(860285882), Fp::raw(927414960), Fp::raw(354738543), Fp::raw(109331171), Fp::raw(293255632), Fp::raw(535113200), Fp::raw(308540755), Fp::raw(121186627), Fp::raw(608385704), Fp::raw(438932459), Fp::raw(359477183), Fp::raw(824071951), Fp::raw(103369235), Fp::raw(1)];
 
 pub fn pre(mut f: Vec<Fp>, n: usize) -> Vec<Fp> { f.resize(n, Fp(0)); f }
 pub fn id(n: usize) -> Vec<Fp> { pre(vec![Fp::raw(1)], n) }
 
 fn fft(f: &mut [Fp]) {
-    assert!(f.len().is_power_of_two());
+    assert!(f.len().is_power_of_two() && f.len() <= 1<<23);
     for d in (0..f.len().ilog2()).rev() {
         let h = 1<<d;
         let mut r = Fp::raw(1);
@@ -25,7 +26,7 @@ fn fft(f: &mut [Fp]) {
 }
 
 fn ifft(f: &mut [Fp]) {
-    assert!(f.len().is_power_of_two());
+    assert!(f.len().is_power_of_two() && f.len() <= 1<<23);
     for d in 0..f.len().ilog2() {
         let h = 1<<d;
         let mut r = Fp::raw(1);
@@ -177,9 +178,9 @@ pub fn exp(f: &[Fp], deg: usize) -> Vec<Fp> {
         ifft(&mut x);
         x.pop(); // integral 前の調整
         
-        // differential(x)
-        Fp::_calc(x.len());
+        // integral(x)
         x.insert(0, Fp(0));
+        Fp::_calc(x.len());
         for i in 1..x.len() { x[i] *= Fp::_inv(i); }
         
         for i in m..f.len().min(2*m) { x[i] += f[i]; }
@@ -312,7 +313,31 @@ mod tests {
                 }
             }
             
-            assert_eq!(exp_slow(&f, deg), nai, "f = {f:?}, deg = {deg}");
+            assert_eq!(exp(&f, deg), nai, "f = {f:?}, deg = {deg}");
         }
+    }
+
+    #[test]
+    fn test_fps_exp_inv_table_boundary() {
+        let _ = integral(vec![Fp(0); 16381]);
+        let res = exp(&[Fp(0), Fp::raw(1)], 16384);
+        assert_eq!(res[0].val(), 1);
+        assert_eq!(res[1].val(), 1);
+    }
+
+    #[test]
+    fn test_fft_max_size_table_len() {
+        assert_eq!(R.len(), 23);
+        assert_eq!(IR.len(), 23);
+    }
+
+    #[test]
+    #[ignore] // ~24s in debug; already verified against R[22] OOB
+    fn test_fft_max_size() {
+        let mut f = vec![Fp(0); 1 << 23];
+        f[0] = Fp::raw(1);
+        fft(&mut f);
+        ifft(&mut f);
+        assert_eq!(f[0].val(), 1);
     }
 }

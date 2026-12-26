@@ -60,7 +60,7 @@ macro_rules! range {
 
 #[macro_export]
 macro_rules! vadd {
-    ($v:expr, -$x:expr) => {{ let x = $x; for e in &mut $v { *e -= x; } }};
+    ($v:expr, -$x:literal) => {{ let x = $x; for e in &mut $v { *e -= x; } }};
     ($v:expr, $x:expr) => {{ let x = $x; for e in &mut $v { *e += x; } }}
 }
 
@@ -84,4 +84,20 @@ macro_rules! mp {
     (@acc($($x:tt)*) [$k:expr] = $y:expr) => { $($x)*.entry($k).or_insert_with(|| $y) };
     (@acc($($x:tt)*) $t:tt $($y:tt)*) => { mp!(@acc($($x)* $t) $($y)*) };
     ($($x:tt)*) => { mp!(@acc() $($x)*) }
+}
+
+
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn test_vadd_neg_expr() {
+        let mut v = vec![10i64, 20];
+        crate::vadd!(v, -3 + 1);
+        assert_eq!(v, vec![8, 18]);
+
+        let mut u = vec![10usize, 20];
+        crate::vadd!(u, -1);
+        assert_eq!(u, vec![9, 19]);
+    }
 }

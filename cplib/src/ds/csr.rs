@@ -1,7 +1,7 @@
 use std::{fmt::Debug, ops::{Index, IndexMut}};
 
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct CSR<T> {
     pub(crate) dat: Vec<T>,
     pub(crate) idx: Vec<usize>,
@@ -24,7 +24,7 @@ impl Edge {
         let mut idx = vec![0; n+2];
         for (i, j) in iter.clone() {
             idx[i+2] += 1;
-            if und { idx[j+2] += 1; }
+            if und && i != j { idx[j+2] += 1; }
         }
         for i in 0..=n { idx[i+1] += idx[i]; }
         
@@ -36,6 +36,10 @@ impl Edge {
         
         Self { dat, idx }
     }
+}
+
+impl<T> Default for CSR<T> {
+    fn default() -> Self { Self::new() }
 }
 
 impl<T> CSR<T> {
@@ -97,5 +101,26 @@ impl<T: Clone + Debug> Debug for CSR<T> {
         }
         s.pop(); s.pop();
         write!(f, "{{ {s} }}")
+    }
+}
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_csr_undirected_self_loop_and_default() {
+        let g = Edge::from_edges(3, true, false, &[(0, 0), (1, 2)]);
+        assert_eq!(&g[0], &[0]);
+        assert_eq!(&g[1], &[2]);
+        assert_eq!(&g[2], &[1]);
+
+        let mut c = CSR::<usize>::default();
+        assert_eq!(c.idx_len(), 0);
+        c.next_vec();
+        c.push(42);
+        assert_eq!(&c[0], &[42]);
     }
 }
