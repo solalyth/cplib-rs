@@ -13,3 +13,5 @@
   - 参考: https://codeforces.com/blog/entry/121114
 - Library Checker ... 1.94 (edition 2024)
   - 参考: https://judge.yosupo.jp/help
+- Aizu Online Judge ... 1.89.0 (edition 2024)
+  - 参考: https://onlinejudge.u-aizu.ac.jp/system_info
