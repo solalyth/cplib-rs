@@ -4,7 +4,11 @@ use std::ops::{Index, IndexMut};
 /// Bucket List (平方分割による可変長配列)
 ///
 /// 要素を複数のバケット (`Vec<Vec<T>>`) に分割して管理するリスト。
-/// 各バケットの開始位置の累積和 `offsets` を保持することで、アクセスと `partition_point` を $O(\log N)$ で行う。
+/// 各バケットの開始位置の累積和 `off` を `Vec<u32>` で保持し、アクセスと `partition_point` を $O(\log N)$ で行う。
+///
+/// 1 バケットの長さが $\max(\lfloor B/2 \rfloor, 64)$（$B$ はバケット数）を超えると半分に分割する。
+/// 挿入・削除コストはバケット内 `memmove`（$\propto S \cdot \mathrm{sizeof}(T)$）と `off` 加算（$\propto 4B$）の和であり、
+/// 分割比 $S/B = 1/2$ で定常時に $B \approx \sqrt{2N}$、バケット長 $S \approx \sqrt{N/2}$ となる。
 ///
 /// # 参考
 ///
@@ -21,92 +25,74 @@ use std::ops::{Index, IndexMut};
 /// - `Clone`, `Debug`, `Index<usize>`, `IndexMut<usize>`, `IntoIterator`
 #[derive(Clone)]
 pub struct List<T> {
-    buckets: Vec<Vec<T>>,
-    offsets: Vec<usize>,
+    bkt: Vec<Vec<T>>,
+    off: Vec<u32>,
 }
 
 impl<T> List<T> {
-    const BUCKET_RATIO: usize = 16;
-    const SPLIT_RATIO: usize = 24;
+    const MIN_B: usize = 64;
 
     pub fn new() -> Self {
-        Self { buckets: vec![], offsets: vec![0] }
+        Self { bkt: vec![], off: vec![0] }
     }
 
-    pub fn len(&self) -> usize { *self.offsets.last().unwrap() }
+    pub fn len(&self) -> usize { *self.off.last().unwrap() as usize }
     pub fn is_empty(&self) -> bool { self.len() == 0 }
-
-    pub fn clear(&mut self) {
-        self.buckets.clear();
-        self.offsets.truncate(1);
-    }
 
     fn locate(&self, i: usize) -> Option<(usize, usize)> {
         let len = self.len();
-        if i >= len { return None; }
+        if len <= i { return None; }
         if i == 0 { return Some((0, 0)); }
-        if i + 1 == len {
-            let b = self.buckets.len() - 1;
-            return Some((b, self.buckets[b].len() - 1));
-        }
-        let b = self.offsets.partition_point(|&o| o <= i) - 1;
-        Some((b, i - self.offsets[b]))
+        if i+1 == len { let b = self.bkt.len()-1; return Some((b, self.bkt[b].len()-1)); }
+        let iu = i as u32;
+        let b = self.off.partition_point(|&o| o <= iu) - 1;
+        Some((b, (iu - self.off[b]) as usize))
     }
 
     fn insert_at(&mut self, b: usize, i: usize, x: T) {
-        self.buckets[b].insert(i, x);
-        for o in &mut self.offsets[b + 1..] { *o += 1; }
-        if self.buckets[b].len() > self.buckets.len() * Self::SPLIT_RATIO {
-            let mid = self.buckets[b].len() >> 1;
-            let right = self.buckets[b].split_off(mid);
-            let mid_offset = self.offsets[b] + mid;
-            self.buckets.insert(b + 1, right);
-            self.offsets.insert(b + 1, mid_offset);
+        self.bkt[b].insert(i, x);
+        for o in &mut self.off[b+1..] { *o += 1; }
+        if (self.bkt.len()/2).max(Self::MIN_B) < self.bkt[b].len() {
+            let mid = self.bkt[b].len()/2;
+            let r = self.bkt[b].split_off(mid);
+            let mo = self.off[b] + mid as u32;
+            self.bkt.insert(b+1, r);
+            self.off.insert(b+1, mo);
         }
     }
 
     fn remove_at(&mut self, b: usize, i: usize) -> T {
-        let res = self.buckets[b].remove(i);
-        for o in &mut self.offsets[b + 1..] { *o -= 1; }
-        if self.buckets[b].is_empty() {
-            self.buckets.remove(b);
-            self.offsets.remove(b + 1);
-        }
+        let res = self.bkt[b].remove(i);
+        for o in &mut self.off[b+1..] { *o -= 1; }
+        if self.bkt[b].is_empty() { self.bkt.remove(b); self.off.remove(b+1); }
         res
     }
 
     pub fn get(&self, i: usize) -> Option<&T> {
         let (b, idx) = self.locate(i)?;
-        Some(&self.buckets[b][idx])
+        Some(&self.bkt[b][idx])
     }
 
     pub fn get_mut(&mut self, i: usize) -> Option<&mut T> {
         let (b, idx) = self.locate(i)?;
-        Some(&mut self.buckets[b][idx])
+        Some(&mut self.bkt[b][idx])
     }
 
     /// 末尾に要素を追加する。amortized $O(1)$
     pub fn push(&mut self, x: T) {
-        if self.is_empty() {
-            self.buckets.push(vec![x]);
-            self.offsets.push(1);
-            return;
-        }
-        let b = self.buckets.len() - 1;
-        let i = self.buckets[b].len();
+        if self.is_empty() { self.bkt.push(vec![x]); self.off.push(1); return; }
+        let b = self.bkt.len()-1;
+        let i = self.bkt[b].len();
         self.insert_at(b, i, x);
     }
 
     /// 末尾の要素を削除して返す。$O(1)$
     pub fn pop(&mut self) -> Option<T> {
         if self.is_empty() { return None; }
-        let b = self.buckets.len() - 1;
-        let res = self.buckets[b].pop().unwrap();
-        *self.offsets.last_mut().unwrap() -= 1;
-        if self.buckets[b].is_empty() {
-            self.buckets.pop();
-            self.offsets.pop();
-        }
+        let b = self.bkt.len()-1;
+        let res = self.bkt[b].pop().unwrap();
+        *self.off.last_mut().unwrap() -= 1;
+        if self.bkt[b].is_empty() { self.bkt.pop(); self.off.pop(); }
         Some(res)
     }
 
@@ -114,14 +100,11 @@ impl<T> List<T> {
     ///
     /// # Panics
     ///
-    /// if `i > self.len()`
+    /// if not `i <= self.len()`
     pub fn insert(&mut self, i: usize, x: T) {
         let len = self.len();
-        assert!(i <= len, "insertion index (is {i}) should be <= len (is {len})");
-        if i == len {
-            self.push(x);
-            return;
-        }
+        assert!(i <= len);
+        if i == len { self.push(x); return; }
         let (b, idx) = self.locate(i).unwrap();
         self.insert_at(b, idx, x);
     }
@@ -130,146 +113,125 @@ impl<T> List<T> {
     ///
     /// # Panics
     ///
-    /// if `i >= self.len()`
+    /// if not `i < self.len()`
     pub fn remove(&mut self, i: usize) -> T {
-        let (b, idx) = self.locate(i)
-            .unwrap_or_else(|| panic!("removal index (is {i}) should be < len (is {})", self.len()));
+        let (b, idx) = self.locate(i).unwrap();
         self.remove_at(b, idx)
     }
 
     /// リスト全体を反転する。$O(N)$
     pub fn reverse(&mut self) {
-        self.buckets.reverse();
-        for bucket in &mut self.buckets {
-            bucket.reverse();
-        }
-        self.rebuild_offsets();
+        self.bkt.reverse();
+        for b in &mut self.bkt { b.reverse(); }
+        self.rebuild_off();
     }
 
     /// `pred` が `true` から `false` に切り替わる最初の位置を返す。$O(\log N)$
     pub fn partition_point(&self, mut pred: impl FnMut(&T) -> bool) -> usize {
-        let b = self.buckets.partition_point(|bucket| pred(bucket.last().unwrap()));
-        if b == self.buckets.len() {
-            return self.len();
-        }
-        let bucket = &self.buckets[b];
-        self.offsets[b] + bucket[..bucket.len() - 1].partition_point(pred)
+        let b = self.bkt.partition_point(|b| pred(b.last().unwrap()));
+        if b == self.bkt.len() { return self.len(); }
+        let bkt = &self.bkt[b];
+        self.off[b] as usize + bkt[..bkt.len()-1].partition_point(pred)
     }
 
     /// `at` 以降を切り離して新しい [`List`] として返す。$O(\sqrt{N})$
     ///
     /// # Panics
     ///
-    /// if `at > self.len()`
+    /// if not `at <= self.len()`
     pub fn split(&mut self, at: usize) -> Self {
         let len = self.len();
-        assert!(at <= len, "split index (is {at}) should be <= len (is {len})");
-        if at == 0 {
-            return std::mem::replace(self, Self::new());
-        }
-        if at == len {
-            return Self::new();
-        }
+        assert!(at <= len);
+        if at == 0 { return std::mem::replace(self, Self::new()); }
+        if at == len { return Self::new(); }
         let (b, idx) = self.locate(at).unwrap();
+        let au = at as u32;
         if idx == 0 {
-            let right_buckets = self.buckets.split_off(b);
-            let mut right_offsets = self.offsets.split_off(b);
-            self.offsets.push(at);
-            for o in &mut right_offsets { *o -= at; }
-            Self { buckets: right_buckets, offsets: right_offsets }
+            let rb = self.bkt.split_off(b);
+            let mut ro = self.off.split_off(b);
+            self.off.push(au);
+            for o in &mut ro { *o -= au; }
+            Self { bkt: rb, off: ro }
         } else {
-            let mid_right = self.buckets[b].split_off(idx);
-            let mut right_buckets = Vec::with_capacity(self.buckets.len() - b);
-            right_buckets.push(mid_right);
-            right_buckets.extend(self.buckets.drain(b + 1..));
+            let mr = self.bkt[b].split_off(idx);
+            let mut rb = Vec::with_capacity(self.bkt.len()-b);
+            rb.push(mr);
+            rb.extend(self.bkt.drain(b+1..));
 
-            let mut right_offsets = Vec::with_capacity(self.offsets.len() - b);
-            right_offsets.push(0);
-            right_offsets.extend(self.offsets.drain(b + 1..).map(|o| o - at));
-            self.offsets.push(at);
+            let mut ro = Vec::with_capacity(self.off.len()-b);
+            ro.push(0);
+            ro.extend(self.off.drain(b+1..).map(|o| o-au));
+            self.off.push(au);
 
-            Self { buckets: right_buckets, offsets: right_offsets }
+            Self { bkt: rb, off: ro }
         }
     }
 
     /// `other` を末尾に連結する。amortized $O(\sqrt{N + M})$
     pub fn concat(&mut self, other: Self) {
         if other.is_empty() { return; }
-        if self.is_empty() {
-            *self = other;
-            return;
-        }
-        let old_len = self.len();
-        let new_size = old_len + other.len();
-        let new_nb = self.buckets.len() + other.buckets.len();
-        if self.buckets.last().unwrap().len() + other.buckets[0].len() <= new_nb * Self::SPLIT_RATIO {
-            let mut it = other.buckets.into_iter();
-            self.buckets.last_mut().unwrap().extend(it.next().unwrap());
-            self.buckets.extend(it);
-            self.offsets.pop();
-            self.offsets.extend(other.offsets.into_iter().skip(1).map(|o| o + old_len));
+        if self.is_empty() { *self = other; return; }
+        let n0 = self.len();
+        let n0u = n0 as u32;
+        let n = n0 + other.len();
+        let nb = self.bkt.len() + other.bkt.len();
+        if self.bkt.last().unwrap().len() + other.bkt[0].len() <= (nb/2).max(Self::MIN_B) {
+            let mut it = other.bkt.into_iter();
+            self.bkt.last_mut().unwrap().extend(it.next().unwrap());
+            self.bkt.extend(it);
+            self.off.pop();
+            self.off.extend(other.off.into_iter().skip(1).map(|o| o+n0u));
         } else {
-            self.buckets.extend(other.buckets);
-            self.offsets.extend(other.offsets.into_iter().skip(1).map(|o| o + old_len));
+            self.bkt.extend(other.bkt);
+            self.off.extend(other.off.into_iter().skip(1).map(|o| o+n0u));
         }
-        if self.buckets.len() > 16 && self.buckets.len() * self.buckets.len() > new_size {
-            self.rebuild();
-        }
+        if 16 < self.bkt.len() && n*4 < self.bkt.len()*self.bkt.len() { self.rebuild(); }
     }
 
     fn rebuild(&mut self) {
         let n = self.len();
-        if n == 0 {
-            self.clear();
-            return;
+        let nb = (n / (Self::MIN_B/2)).min(((n as f64)*2.0).sqrt().ceil() as usize).max(1);
+        let mut it = std::mem::take(&mut self.bkt).into_iter().flatten();
+        self.bkt = Vec::with_capacity(nb);
+        for i in 0..nb {
+            let len = n*(i+1)/nb - n*i/nb;
+            self.bkt.push(it.by_ref().take(len).collect());
         }
-        let num_bucket = ((n as f64 / Self::BUCKET_RATIO as f64).sqrt().ceil() as usize).max(1);
-        let mut it = std::mem::take(&mut self.buckets).into_iter().flatten();
-        self.buckets = Vec::with_capacity(num_bucket);
-        for i in 0..num_bucket {
-            let len = n * (i + 1) / num_bucket - n * i / num_bucket;
-            self.buckets.push(it.by_ref().take(len).collect());
-        }
-        self.rebuild_offsets();
+        self.rebuild_off();
     }
 
-    fn rebuild_offsets(&mut self) {
-        self.offsets.clear();
-        self.offsets.push(0);
-        let mut acc = 0;
-        for bucket in &self.buckets {
-            acc += bucket.len();
-            self.offsets.push(acc);
+    fn rebuild_off(&mut self) {
+        self.off.clear();
+        self.off.push(0);
+        let mut acc = 0u32;
+        for b in &self.bkt {
+            acc += b.len() as u32;
+            self.off.push(acc);
         }
     }
 
     pub fn iter(&self) -> std::iter::Flatten<std::slice::Iter<'_, Vec<T>>> {
-        self.buckets.iter().flatten()
+        self.bkt.iter().flatten()
     }
 
     pub fn iter_mut(&mut self) -> std::iter::Flatten<std::slice::IterMut<'_, Vec<T>>> {
-        self.buckets.iter_mut().flatten()
+        self.bkt.iter_mut().flatten()
     }
 }
 
 impl<T> Index<usize> for List<T> {
     type Output = T;
-    fn index(&self, i: usize) -> &Self::Output {
-        self.get(i).unwrap_or_else(|| panic!("index out of bounds: the len is {} but the index is {i}", self.len()))
-    }
+    fn index(&self, i: usize) -> &Self::Output { self.get(i).unwrap() }
 }
 
 impl<T> IndexMut<usize> for List<T> {
-    fn index_mut(&mut self, i: usize) -> &mut Self::Output {
-        let len = self.len();
-        self.get_mut(i).unwrap_or_else(|| panic!("index out of bounds: the len is {len} but the index is {i}"))
-    }
+    fn index_mut(&mut self, i: usize) -> &mut Self::Output { self.get_mut(i).unwrap() }
 }
 
 impl<T> IntoIterator for List<T> {
     type Item = T;
     type IntoIter = std::iter::Flatten<std::vec::IntoIter<Vec<T>>>;
-    fn into_iter(self) -> Self::IntoIter { self.buckets.into_iter().flatten() }
+    fn into_iter(self) -> Self::IntoIter { self.bkt.into_iter().flatten() }
 }
 
 impl<'a, T> IntoIterator for &'a List<T> {
@@ -290,18 +252,20 @@ impl<T: Debug> Debug for List<T> {
     }
 }
 
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn assert_invariants<T>(list: &List<T>) {
-        assert_eq!(list.offsets.len(), list.buckets.len() + 1);
-        assert_eq!(list.offsets[0], 0);
-        let mut acc = 0;
-        for (i, b) in list.buckets.iter().enumerate() {
+        assert_eq!(list.off.len(), list.bkt.len()+1);
+        assert_eq!(list.off[0], 0);
+        let mut acc = 0u32;
+        for (i, b) in list.bkt.iter().enumerate() {
             assert!(!b.is_empty());
-            acc += b.len();
-            assert_eq!(list.offsets[i + 1], acc);
+            acc += b.len() as u32;
+            assert_eq!(list.off[i+1], acc);
         }
     }
 
@@ -320,7 +284,7 @@ mod tests {
         assert_invariants(&list);
         assert_eq!(list.iter().copied().collect::<Vec<_>>(), vec![5, 10, 20, 30, 40]);
         assert_eq!(list.get(0), Some(&5));
-        assert_eq!(list.get(list.len() - 1), Some(&40));
+        assert_eq!(list.get(list.len()-1), Some(&40));
         assert_eq!(list[2], 20);
         assert_eq!(list.partition_point(|&x| x < 5), 0);
         assert_eq!(list.partition_point(|&x| x < 20), 2);
@@ -344,53 +308,28 @@ mod tests {
     fn test_random_against_vec() {
         let mut state: u64 = 0x1234_5678_9abc_def0;
         let mut next = || {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
+            state ^= state<<13;
+            state ^= state>>7;
+            state ^= state<<17;
             state as usize
         };
 
         let mut bl = List::new();
         let mut v = Vec::new();
-        for x in 0..200 {
-            bl.push(x);
-            v.push(x);
-        }
+        for x in 0..200 { bl.push(x); v.push(x); }
 
         for step in 0..5000 {
-            let op = next() % 6;
-            match op {
-                0 => {
-                    let x = step;
-                    bl.push(x);
-                    v.push(x);
-                }
-                1 => {
-                    let i = next() % (v.len() + 1);
-                    let x = step;
-                    bl.insert(i, x);
-                    v.insert(i, x);
-                }
-                2 if !v.is_empty() => {
-                    let i = next() % v.len();
-                    assert_eq!(bl.remove(i), v.remove(i));
-                }
-                3 => {
-                    assert_eq!(bl.pop(), v.pop());
-                }
-                4 if !v.is_empty() => {
-                    let i = next() % v.len();
-                    bl[i] = step;
-                    v[i] = step;
-                }
-                5 if step % 200 == 0 => {
-                    bl.reverse();
-                    v.reverse();
-                }
+            match next()%6 {
+                0 => { bl.push(step); v.push(step); }
+                1 => { let i = next()%(v.len()+1); bl.insert(i, step); v.insert(i, step); }
+                2 if !v.is_empty() => { let i = next()%v.len(); assert_eq!(bl.remove(i), v.remove(i)); }
+                3 => { assert_eq!(bl.pop(), v.pop()); }
+                4 if !v.is_empty() => { let i = next()%v.len(); bl[i] = step; v[i] = step; }
+                5 if step%200 == 0 => { bl.reverse(); v.reverse(); }
                 _ => {}
             }
             assert_eq!(bl.len(), v.len());
-            if step % 100 == 0 {
+            if step%100 == 0 {
                 assert_invariants(&bl);
                 assert_eq!(bl.iter().copied().collect::<Vec<_>>(), v);
                 assert_eq!(bl.iter().rev().copied().collect::<Vec<_>>(), v.iter().rev().copied().collect::<Vec<_>>());
@@ -404,43 +343,34 @@ mod tests {
     fn test_partition_point_split_concat() {
         let mut state: u64 = 0xfedc_ba98_7654_3210;
         let mut next = || {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
+            state ^= state<<13;
+            state ^= state>>7;
+            state ^= state<<17;
             state as usize
         };
 
         let mut bl = List::new();
         let mut v = Vec::new();
-        for i in 0..500 {
-            let val = i * 2;
-            bl.push(val);
-            v.push(val);
-        }
+        for i in 0..500 { bl.push(i*2); v.push(i*2); }
         assert_invariants(&bl);
         for q in 0..1005 {
             assert_eq!(bl.partition_point(|&x| x < q), v.partition_point(|&x| x < q));
         }
 
         for _ in 0..1000 {
-            let at = next() % (v.len() + 1);
-            let right_bl = bl.split(at);
-            let right_v = v.split_off(at);
+            let at = next()%(v.len()+1);
+            let rbl = bl.split(at);
+            let rv = v.split_off(at);
             assert_invariants(&bl);
-            assert_invariants(&right_bl);
+            assert_invariants(&rbl);
             assert_eq!(bl.len(), v.len());
-            assert_eq!(right_bl.len(), right_v.len());
+            assert_eq!(rbl.len(), rv.len());
 
-            if next() % 2 == 0 {
-                bl.concat(right_bl);
-                v.extend(right_v);
+            if next()%2 == 0 {
+                bl.concat(rbl); v.extend(rv);
             } else {
-                let mut new_bl = right_bl;
-                new_bl.concat(bl);
-                bl = new_bl;
-                let mut new_v = right_v;
-                new_v.extend(v);
-                v = new_v;
+                let mut nbl = rbl; nbl.concat(bl); bl = nbl;
+                let mut nv = rv; nv.extend(v); v = nv;
             }
             assert_invariants(&bl);
         }
@@ -454,6 +384,6 @@ mod tests {
             assert_invariants(&small);
         }
         assert_eq!(small.iter().copied().collect::<Vec<_>>(), (0..1000).collect::<Vec<_>>());
-        assert!(small.buckets.len() <= 64);
+        assert!(small.bkt.len() <= 64);
     }
 }
