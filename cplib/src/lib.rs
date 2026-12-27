@@ -31,7 +31,6 @@ pub mod bbst {
     pub mod splay_tree;
     pub mod bucket_list;
     pub mod bucket_map;
-    pub mod bucket_multimap;
     pub mod bucket_set;
     pub mod bucket_multiset;
 }

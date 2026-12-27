@@ -11,6 +11,12 @@ use std::ops::Index;
 /// 挿入・削除コストはバケット内 `memmove`（$\propto S \cdot \mathrm{sizeof}(T)$）と `off` 加算（$\propto 4B$）の和であり、
 /// 分割比 $S/B = 1/2$ で定常時に $B \approx \sqrt{2N}$、バケット長 $S \approx \sqrt{N/2}$ となる。
 ///
+/// # バケット維持ルール
+///
+/// 1. **分割 (`insert_at`)**：バケット長 $S$ が $\max(\lfloor B/2 \rfloor, 64)$ を超えたら半分に分割する（下限 64 は序盤の細分化防止）。
+/// 2. **空バケット削除 (`remove_at`)**：要素数 0 になったバケットは即削除し、全バケット非空を保つ。
+/// 3. **再構築 (`rebuild`)**：削除で $16 < B$ かつ $4N < B^2$（平均長 $< B/4$）になったら均等に $B \approx \sqrt{2N}$ 個へ作り直す。
+///
 /// # 計算量
 ///
 /// - `first`, `last`: $O(1)$
@@ -36,7 +42,7 @@ impl<T: Ord + Clone> BucketSet<T> {
         Self { bkt: vec![], max: vec![], off: vec![0] }
     }
 
-    pub fn len(&self) -> usize { *self.off.last().unwrap() as usize }
+    pub fn len(&self) -> usize { *self.off.last().unwrap() as _ }
     pub fn is_empty(&self) -> bool { self.len() == 0 }
 
     fn lower_bound_pos(&self, x: &T) -> Option<(usize, usize)> {
@@ -52,14 +58,14 @@ impl<T: Ord + Clone> BucketSet<T> {
         if i == 0 { return Some((0, 0)); }
         if i+1 == len { let b = self.bkt.len()-1; return Some((b, self.bkt[b].len()-1)); }
         let iu = i as u32;
-        let b = self.off.partition_point(|&o| o <= iu) - 1;
-        Some((b, (iu - self.off[b]) as usize))
+        let b = self.off.partition_point(|&o| o <= iu)-1;
+        Some((b, (iu - self.off[b]) as _))
     }
 
     fn insert_at(&mut self, b: usize, idx: usize, x: T) {
         if idx == self.bkt[b].len() { self.max[b] = x.clone(); }
         self.bkt[b].insert(idx, x);
-        for o in &mut self.off[b+1..] { *o += 1; }
+        for x in &mut self.off[b+1..] { *x += 1; }
         if (self.bkt.len()/2).max(Self::MIN_B) < self.bkt[b].len() {
             let mid = self.bkt[b].len()/2;
             let r = self.bkt[b].split_off(mid);
@@ -88,19 +94,18 @@ impl<T: Ord + Clone> BucketSet<T> {
 
     fn rebuild(&mut self) {
         let n = self.len();
-        let nb = (n / (Self::MIN_B/2)).min(((n as f64)*2.0).sqrt().ceil() as usize).max(1);
-        let mut it = std::mem::take(&mut self.bkt).into_iter().flatten();
+        let nb = n.div_ceil(Self::MIN_B/2).min(((n as f64)*2.0).sqrt().ceil() as usize);
+        let mut iter = std::mem::take(&mut self.bkt).into_iter().flatten();
         self.bkt = Vec::with_capacity(nb);
-        self.max = Vec::with_capacity(nb);
+        self.max.clear();
         self.off.clear();
         self.off.push(0);
-        let mut acc = 0u32;
+        let mut m = 0u32;
         for i in 0..nb {
-            let len = n*(i+1)/nb - n*i/nb;
-            let cur: Vec<T> = it.by_ref().take(len).collect();
+            let cur: Vec<T> = iter.by_ref().take(n*(i+1)/nb - n*i/nb).collect();
             self.max.push(cur.last().unwrap().clone());
-            acc += cur.len() as u32;
-            self.off.push(acc);
+            m += cur.len() as u32;
+            self.off.push(m);
             self.bkt.push(cur);
         }
     }
@@ -124,8 +129,7 @@ impl<T: Ord + Clone> BucketSet<T> {
             return true;
         }
         let b = self.bkt.len()-1;
-        let idx = self.bkt[b].len();
-        self.insert_at(b, idx, x);
+        self.insert_at(b, self.bkt[b].len(), x);
         true
     }
 
@@ -180,59 +184,36 @@ impl<T: Ord + Clone> BucketSet<T> {
     }
 }
 
-impl<T: Ord + Clone> Default for BucketSet<T> {
-    fn default() -> Self { Self::new() }
-}
+impl<T: Ord + Clone> Default for BucketSet<T> { fn default() -> Self { Self::new() } }
 
 impl<T: Ord + Clone> FromIterator<T> for BucketSet<T> {
     fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
         let mut v: Vec<T> = iter.into_iter().collect();
-        if v.is_empty() { return Self::new(); }
         v.sort();
         v.dedup();
 
         let n = v.len();
-        let nb = (n / (Self::MIN_B/2)).min(((n as f64)*2.0).sqrt().ceil() as usize).max(1);
+        let nb = n.div_ceil(Self::MIN_B/2).min(((n as f64)*2.0).sqrt().ceil() as usize);
         let mut bkt = Vec::with_capacity(nb);
         let mut max = Vec::with_capacity(nb);
         let mut off = Vec::with_capacity(nb+1);
         off.push(0);
-        let mut it = v.into_iter();
-        let mut acc = 0u32;
+        let mut iter = v.into_iter();
+        let mut m = 0u32;
         for i in 0..nb {
-            let len = n*(i+1)/nb - n*i/nb;
-            let cur: Vec<T> = it.by_ref().take(len).collect();
+            let cur: Vec<T> = iter.by_ref().take(n*(i+1)/nb - n*i/nb).collect();
             max.push(cur.last().unwrap().clone());
-            acc += cur.len() as u32;
-            off.push(acc);
+            m += cur.len() as u32;
+            off.push(m);
             bkt.push(cur);
         }
         Self { bkt, max, off }
     }
 }
 
-impl<T> IntoIterator for BucketSet<T> {
-    type Item = T;
-    type IntoIter = std::iter::Flatten<std::vec::IntoIter<Vec<T>>>;
-    fn into_iter(self) -> Self::IntoIter { self.bkt.into_iter().flatten() }
-}
-
-impl<'a, T> IntoIterator for &'a BucketSet<T> {
-    type Item = &'a T;
-    type IntoIter = std::iter::Flatten<std::slice::Iter<'a, Vec<T>>>;
-    fn into_iter(self) -> Self::IntoIter { self.bkt.iter().flatten() }
-}
-
-impl<T: Ord + Clone> Index<usize> for BucketSet<T> {
-    type Output = T;
-    fn index(&self, i: usize) -> &Self::Output { self.nth(i).unwrap() }
-}
-
-impl<T: Ord + Clone + Debug> Debug for BucketSet<T> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        f.debug_set().entries(self.iter()).finish()
-    }
-}
+impl<T> IntoIterator for BucketSet<T> { type Item = T; type IntoIter = std::iter::Flatten<std::vec::IntoIter<Vec<T>>>; fn into_iter(self) -> Self::IntoIter { self.bkt.into_iter().flatten() } }
+impl<T: Ord + Clone> Index<usize> for BucketSet<T> { type Output = T; fn index(&self, i: usize) -> &Self::Output { self.nth(i).unwrap() } }
+impl<T: Ord + Clone + Debug> Debug for BucketSet<T> { fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result { f.debug_set().entries(self.iter()).finish() } }
 
 
 
@@ -261,6 +242,8 @@ mod tests {
 
     #[test]
     fn test_basic_and_merge() {
+        assert_invariants(&std::iter::empty::<i32>().collect::<BucketSet<_>>());
+        assert!(BucketSet::<i32>::default().is_empty());
         let mut a: BucketSet<i32> = [3, 1, 4, 1, 5].into_iter().collect();
         let b: BucketSet<i32> = (0..200).map(|x| x*2).collect();
         assert_invariants(&a);
@@ -268,10 +251,12 @@ mod tests {
         assert_eq!(format!("{a:?}"), "{1, 3, 4, 5}");
 
         a.merge(b);
+        a.merge(BucketSet::new());
+        a.merge([1, 5, 399].into_iter().collect());
         assert_invariants(&a);
-        assert_eq!(a.len(), 203);
+        assert_eq!(a.len(), 204);
         assert_eq!(a.first(), Some(&0));
-        assert_eq!(a.last(), Some(&398));
+        assert_eq!(a.last(), Some(&399));
         assert_eq!(a.lower_bound(&5), 5);
         assert_eq!(a.upper_bound(&5), 6);
         assert_eq!(a[5], 5);
@@ -279,6 +264,7 @@ mod tests {
         assert!(a.remove(&5));
         assert!(!a.remove(&5));
         assert_invariants(&a);
+        assert_eq!(a.iter().rev().copied().collect::<Vec<_>>(), a.clone().into_iter().rev().collect::<Vec<_>>());
     }
 
     #[test]

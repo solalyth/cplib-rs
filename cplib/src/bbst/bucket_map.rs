@@ -11,6 +11,12 @@ use std::ops::Index;
 /// 挿入・削除コストはバケット内 `memmove`（$\propto S \cdot \mathrm{sizeof}((K, V))$）と `off` 加算（$\propto 4B$）の和であり、
 /// 分割比 $S/B = 1/2$ で定常時に $B \approx \sqrt{2N}$、バケット長 $S \approx \sqrt{N/2}$ となる。
 ///
+/// # バケット維持ルール
+///
+/// 1. **分割 (`insert_at`)**：バケット長 $S$ が $\max(\lfloor B/2 \rfloor, 64)$ を超えたら半分に分割する（下限 64 は序盤の細分化防止）。
+/// 2. **空バケット削除 (`remove_at`)**：要素数 0 になったバケットは即削除し、全バケット非空を保つ。
+/// 3. **再構築 (`rebuild`)**：削除で $16 < B$ かつ $4N < B^2$（平均長 $< B/4$）になったら均等に $B \approx \sqrt{2N}$ 個へ作り直す。
+///
 /// # 計算量
 ///
 /// - `first`, `last`: $O(1)$
@@ -35,7 +41,7 @@ impl<K: Ord + Clone, V> BucketMap<K, V> {
         Self { bkt: vec![], max: vec![], off: vec![0] }
     }
 
-    pub fn len(&self) -> usize { *self.off.last().unwrap() as usize }
+    pub fn len(&self) -> usize { *self.off.last().unwrap() as _ }
     pub fn is_empty(&self) -> bool { self.len() == 0 }
 
     fn lower_bound_pos(&self, key: &K) -> Option<(usize, usize)> {
@@ -51,14 +57,14 @@ impl<K: Ord + Clone, V> BucketMap<K, V> {
         if i == 0 { return Some((0, 0)); }
         if i+1 == len { let b = self.bkt.len()-1; return Some((b, self.bkt[b].len()-1)); }
         let iu = i as u32;
-        let b = self.off.partition_point(|&o| o <= iu) - 1;
-        Some((b, (iu - self.off[b]) as usize))
+        let b = self.off.partition_point(|&o| o <= iu)-1;
+        Some((b, (iu - self.off[b]) as _))
     }
 
     fn insert_at(&mut self, b: usize, idx: usize, key: K, val: V) {
         if idx == self.bkt[b].len() { self.max[b] = key.clone(); }
         self.bkt[b].insert(idx, (key, val));
-        for o in &mut self.off[b+1..] { *o += 1; }
+        for x in &mut self.off[b+1..] { *x += 1; }
         if (self.bkt.len()/2).max(Self::MIN_B) < self.bkt[b].len() {
             let mid = self.bkt[b].len()/2;
             let r = self.bkt[b].split_off(mid);
@@ -87,19 +93,18 @@ impl<K: Ord + Clone, V> BucketMap<K, V> {
 
     fn rebuild(&mut self) {
         let n = self.len();
-        let nb = (n / (Self::MIN_B/2)).min(((n as f64)*2.0).sqrt().ceil() as usize).max(1);
-        let mut it = std::mem::take(&mut self.bkt).into_iter().flatten();
+        let nb = n.div_ceil(Self::MIN_B/2).min(((n as f64)*2.0).sqrt().ceil() as usize);
+        let mut iter = std::mem::take(&mut self.bkt).into_iter().flatten();
         self.bkt = Vec::with_capacity(nb);
-        self.max = Vec::with_capacity(nb);
+        self.max.clear();
         self.off.clear();
         self.off.push(0);
-        let mut acc = 0u32;
+        let mut m = 0u32;
         for i in 0..nb {
-            let len = n*(i+1)/nb - n*i/nb;
-            let cur: Vec<(K, V)> = it.by_ref().take(len).collect();
+            let cur: Vec<(K, V)> = iter.by_ref().take(n*(i+1)/nb - n*i/nb).collect();
             self.max.push(cur.last().unwrap().0.clone());
-            acc += cur.len() as u32;
-            self.off.push(acc);
+            m += cur.len() as u32;
+            self.off.push(m);
             self.bkt.push(cur);
         }
     }
@@ -132,8 +137,7 @@ impl<K: Ord + Clone, V> BucketMap<K, V> {
             return None;
         }
         let b = self.bkt.len()-1;
-        let idx = self.bkt[b].len();
-        self.insert_at(b, idx, key, val);
+        self.insert_at(b, self.bkt[b].len(), key, val);
         None
     }
 
@@ -200,14 +204,11 @@ impl<K: Ord + Clone, V> BucketMap<K, V> {
     }
 }
 
-impl<K: Ord + Clone, V> Default for BucketMap<K, V> {
-    fn default() -> Self { Self::new() }
-}
+impl<K: Ord + Clone, V> Default for BucketMap<K, V> { fn default() -> Self { Self::new() } }
 
 impl<K: Ord + Clone, V> FromIterator<(K, V)> for BucketMap<K, V> {
     fn from_iter<I: IntoIterator<Item = (K, V)>>(iter: I) -> Self {
         let mut v: Vec<(K, V)> = iter.into_iter().collect();
-        if v.is_empty() { return Self::new(); }
         v.sort_by(|a, b| a.0.cmp(&b.0));
         // 重複キーは後の値を採用する (BTreeMap::from_iter と同じ)
         let mut w = 0;
@@ -218,47 +219,27 @@ impl<K: Ord + Clone, V> FromIterator<(K, V)> for BucketMap<K, V> {
         v.truncate(w);
 
         let n = v.len();
-        let nb = (n / (Self::MIN_B/2)).min(((n as f64)*2.0).sqrt().ceil() as usize).max(1);
+        let nb = n.div_ceil(Self::MIN_B/2).min(((n as f64)*2.0).sqrt().ceil() as usize);
         let mut bkt = Vec::with_capacity(nb);
         let mut max = Vec::with_capacity(nb);
         let mut off = Vec::with_capacity(nb+1);
         off.push(0);
-        let mut it = v.into_iter();
-        let mut acc = 0u32;
+        let mut iter = v.into_iter();
+        let mut m = 0u32;
         for i in 0..nb {
-            let len = n*(i+1)/nb - n*i/nb;
-            let cur: Vec<(K, V)> = it.by_ref().take(len).collect();
+            let cur: Vec<(K, V)> = iter.by_ref().take(n*(i+1)/nb - n*i/nb).collect();
             max.push(cur.last().unwrap().0.clone());
-            acc += cur.len() as u32;
-            off.push(acc);
+            m += cur.len() as u32;
+            off.push(m);
             bkt.push(cur);
         }
         Self { bkt, max, off }
     }
 }
 
-impl<K, V> IntoIterator for BucketMap<K, V> {
-    type Item = (K, V);
-    type IntoIter = std::iter::Flatten<std::vec::IntoIter<Vec<(K, V)>>>;
-    fn into_iter(self) -> Self::IntoIter { self.bkt.into_iter().flatten() }
-}
-
-impl<'a, K, V> IntoIterator for &'a BucketMap<K, V> {
-    type Item = &'a (K, V);
-    type IntoIter = std::iter::Flatten<std::slice::Iter<'a, Vec<(K, V)>>>;
-    fn into_iter(self) -> Self::IntoIter { self.bkt.iter().flatten() }
-}
-
-impl<K: Ord + Clone, V> Index<&K> for BucketMap<K, V> {
-    type Output = V;
-    fn index(&self, key: &K) -> &Self::Output { self.get(key).unwrap() }
-}
-
-impl<K: Ord + Clone + Debug, V: Debug> Debug for BucketMap<K, V> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        f.debug_map().entries(self.iter()).finish()
-    }
-}
+impl<K, V> IntoIterator for BucketMap<K, V> { type Item = (K, V); type IntoIter = std::iter::Flatten<std::vec::IntoIter<Vec<(K, V)>>>; fn into_iter(self) -> Self::IntoIter { self.bkt.into_iter().flatten() } }
+impl<K: Ord + Clone, V> Index<&K> for BucketMap<K, V> { type Output = V; fn index(&self, key: &K) -> &Self::Output { self.get(key).unwrap() } }
+impl<K: Ord + Clone + Debug, V: Debug> Debug for BucketMap<K, V> { fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result { f.debug_map().entries(self.iter()).finish() } }
 
 
 
@@ -323,10 +304,14 @@ mod tests {
         assert!(map.is_empty());
         assert_invariants(&map);
 
-        let built: BucketMap<i32, i32> = [(3, 1), (1, 10), (3, 2), (2, 20), (1, 30)].into_iter().collect();
+        assert_invariants(&std::iter::empty::<(i32, i32)>().collect::<BucketMap<_, _>>());
+        assert!(BucketMap::<i32, i32>::default().is_empty());
+        let mut built: BucketMap<i32, i32> = [(3, 1), (1, 10), (3, 2), (2, 20), (1, 30)].into_iter().collect();
         assert_invariants(&built);
         assert_eq!(built.iter().map(|(&k, &v)| (k, v)).collect::<Vec<_>>(), vec![(1, 30), (2, 20), (3, 2)]);
         assert_eq!(format!("{built:?}"), "{1: 30, 2: 20, 3: 2}");
+        for (_, v) in built.iter_mut() { *v += 1; }
+        assert_eq!(built.into_iter().collect::<Vec<_>>(), vec![(1, 31), (2, 21), (3, 3)]);
     }
 
     #[test]

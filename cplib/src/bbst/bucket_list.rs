@@ -10,6 +10,13 @@ use std::ops::{Index, IndexMut};
 /// 挿入・削除コストはバケット内 `memmove`（$\propto S \cdot \mathrm{sizeof}(T)$）と `off` 加算（$\propto 4B$）の和であり、
 /// 分割比 $S/B = 1/2$ で定常時に $B \approx \sqrt{2N}$、バケット長 $S \approx \sqrt{N/2}$ となる。
 ///
+/// # バケット維持ルール
+///
+/// 1. **分割 (`insert_at`)**：バケット長 $S$ が $\max(\lfloor B/2 \rfloor, 64)$ を超えたら半分に分割する（下限 64 は序盤の細分化防止）。
+/// 2. **空バケット削除 (`remove_at`)**：要素数 0 になったバケットは即削除し、全バケット非空を保つ。
+/// 3. **再構築 (`rebuild`)**：削除や `concat` で $16 < B$ かつ $4N < B^2$（平均長 $< B/4$）になったら均等に $B \approx \sqrt{2N}$ 個へ作り直す。
+/// 4. **境界マージ (`concat`)**：連結境目の 2 バケットの合計長が閾値以下なら 1 つに結合して $B$ の増加を抑える。
+///
 /// # 参考
 ///
 /// - <https://github.com/tatyam-prime/SortedSet/blob/main/BucketList.py>
@@ -36,7 +43,7 @@ impl<T> List<T> {
         Self { bkt: vec![], off: vec![0] }
     }
 
-    pub fn len(&self) -> usize { *self.off.last().unwrap() as usize }
+    pub fn len(&self) -> usize { *self.off.last().unwrap() as _ }
     pub fn is_empty(&self) -> bool { self.len() == 0 }
 
     fn locate(&self, i: usize) -> Option<(usize, usize)> {
@@ -45,13 +52,13 @@ impl<T> List<T> {
         if i == 0 { return Some((0, 0)); }
         if i+1 == len { let b = self.bkt.len()-1; return Some((b, self.bkt[b].len()-1)); }
         let iu = i as u32;
-        let b = self.off.partition_point(|&o| o <= iu) - 1;
-        Some((b, (iu - self.off[b]) as usize))
+        let b = self.off.partition_point(|&o| o <= iu)-1;
+        Some((b, (iu - self.off[b]) as _))
     }
 
     fn insert_at(&mut self, b: usize, i: usize, x: T) {
         self.bkt[b].insert(i, x);
-        for o in &mut self.off[b+1..] { *o += 1; }
+        for x in &mut self.off[b+1..] { *x += 1; }
         if (self.bkt.len()/2).max(Self::MIN_B) < self.bkt[b].len() {
             let mid = self.bkt[b].len()/2;
             let r = self.bkt[b].split_off(mid);
@@ -79,23 +86,16 @@ impl<T> List<T> {
         Some(&mut self.bkt[b][idx])
     }
 
-    /// 末尾に要素を追加する。amortized $O(1)$
     pub fn push(&mut self, x: T) {
         if self.is_empty() { self.bkt.push(vec![x]); self.off.push(1); return; }
         let b = self.bkt.len()-1;
-        let i = self.bkt[b].len();
-        self.insert_at(b, i, x);
+        self.insert_at(b, self.bkt[b].len(), x);
     }
 
-    /// 末尾の要素を削除して返す。amortized $O(1)$
     pub fn pop(&mut self) -> Option<T> {
         if self.is_empty() { return None; }
         let b = self.bkt.len()-1;
-        let res = self.bkt[b].pop().unwrap();
-        *self.off.last_mut().unwrap() -= 1;
-        if self.bkt[b].is_empty() { self.bkt.pop(); self.off.pop(); }
-        if 16 < self.bkt.len() && self.len()*4 < self.bkt.len()*self.bkt.len() { self.rebuild(); }
-        Some(res)
+        Some(self.remove_at(b, self.bkt[b].len()-1))
     }
 
     /// `i` 番目の位置に要素を挿入する。$O(\sqrt{N})$
@@ -136,7 +136,7 @@ impl<T> List<T> {
         self.off[b] as usize + bkt[..bkt.len()-1].partition_point(pred)
     }
 
-    /// `at` 以降を切り離して新しい [`List`] として返す。$O(\sqrt{N})$
+    /// `at..` を切り離して新しい [`List`] として返す。$O(\sqrt{N})$
     ///
     /// # Panics
     ///
@@ -144,141 +144,88 @@ impl<T> List<T> {
     pub fn split(&mut self, at: usize) -> Self {
         let len = self.len();
         assert!(at <= len);
-        if at == 0 { return std::mem::replace(self, Self::new()); }
         if at == len { return Self::new(); }
         let (b, idx) = self.locate(at).unwrap();
-        let au = at as u32;
+        let at = at as u32;
         if idx == 0 {
             let rb = self.bkt.split_off(b);
             let mut ro = self.off.split_off(b);
-            self.off.push(au);
-            for o in &mut ro { *o -= au; }
+            self.off.push(at);
+            for o in &mut ro { *o -= at; }
             Self { bkt: rb, off: ro }
         } else {
-            let mr = self.bkt[b].split_off(idx);
-            let mut rb = Vec::with_capacity(self.bkt.len()-b);
-            rb.push(mr);
+            let mut rb = vec![self.bkt[b].split_off(idx)];
             rb.extend(self.bkt.drain(b+1..));
-
-            let mut ro = Vec::with_capacity(self.off.len()-b);
-            ro.push(0);
-            ro.extend(self.off.drain(b+1..).map(|o| o-au));
-            self.off.push(au);
-
+            let mut ro = vec![0];
+            ro.extend(self.off.drain(b+1..).map(|o| o-at));
+            self.off.push(at);
             Self { bkt: rb, off: ro }
         }
     }
 
-    /// `other` を末尾に連結する。amortized $O(\sqrt{N + M})$
-    pub fn concat(&mut self, other: Self) {
-        if other.is_empty() { return; }
-        if self.is_empty() { *self = other; return; }
-        let n0 = self.len();
-        let n0u = n0 as u32;
-        let n = n0 + other.len();
-        let nb = self.bkt.len() + other.bkt.len();
-        if self.bkt.last().unwrap().len() + other.bkt[0].len() <= (nb/2).max(Self::MIN_B) {
-            let mut it = other.bkt.into_iter();
-            self.bkt.last_mut().unwrap().extend(it.next().unwrap());
-            self.bkt.extend(it);
+    /// `rhs` を末尾に連結する。amortized $O(\sqrt{N + M})$
+    pub fn concat(&mut self, rhs: Self) {
+        if rhs.is_empty() { return; }
+        if self.is_empty() { *self = rhs; return; }
+        let n0 = self.len() as u32;
+        let nb = self.bkt.len() + rhs.bkt.len();
+        if self.bkt.last().unwrap().len() + rhs.bkt[0].len() <= (nb/2).max(Self::MIN_B) {
+            let mut iter = rhs.bkt.into_iter();
+            self.bkt.last_mut().unwrap().extend(iter.next().unwrap());
+            self.bkt.extend(iter);
             self.off.pop();
-            self.off.extend(other.off.into_iter().skip(1).map(|o| o+n0u));
         } else {
-            self.bkt.extend(other.bkt);
-            self.off.extend(other.off.into_iter().skip(1).map(|o| o+n0u));
+            self.bkt.extend(rhs.bkt);
         }
-        if 16 < self.bkt.len() && n*4 < self.bkt.len()*self.bkt.len() { self.rebuild(); }
+        self.off.extend(rhs.off.into_iter().skip(1).map(|o| o+n0));
+        if 16 < self.bkt.len() && self.len()*4 < self.bkt.len()*self.bkt.len() { self.rebuild(); }
     }
 
     fn rebuild(&mut self) {
         let n = self.len();
-        let nb = (n / (Self::MIN_B/2)).min(((n as f64)*2.0).sqrt().ceil() as usize).max(1);
-        let mut it = std::mem::take(&mut self.bkt).into_iter().flatten();
-        self.bkt = Vec::with_capacity(nb);
-        for i in 0..nb {
-            let len = n*(i+1)/nb - n*i/nb;
-            self.bkt.push(it.by_ref().take(len).collect());
-        }
+        let nb = n.div_ceil(Self::MIN_B/2).min(((n as f64)*2.0).sqrt().ceil() as usize);
+        let mut iter = std::mem::take(&mut self.bkt).into_iter().flatten();
+        self.bkt = (0..nb).map(|i| iter.by_ref().take(n*(i+1)/nb - n*i/nb).collect()).collect();
         self.rebuild_off();
     }
 
     fn rebuild_off(&mut self) {
         self.off.clear();
         self.off.push(0);
-        let mut acc = 0u32;
-        for b in &self.bkt {
-            acc += b.len() as u32;
-            self.off.push(acc);
-        }
+        let mut n = 0u32;
+        for b in &self.bkt { n += b.len() as u32; self.off.push(n); }
     }
 
-    pub fn iter(&self) -> std::iter::Flatten<std::slice::Iter<'_, Vec<T>>> {
-        self.bkt.iter().flatten()
-    }
-
-    pub fn iter_mut(&mut self) -> std::iter::Flatten<std::slice::IterMut<'_, Vec<T>>> {
-        self.bkt.iter_mut().flatten()
-    }
+    pub fn iter(&self) -> std::iter::Flatten<std::slice::Iter<'_, Vec<T>>> { self.bkt.iter().flatten() }
+    pub fn iter_mut(&mut self) -> std::iter::Flatten<std::slice::IterMut<'_, Vec<T>>> { self.bkt.iter_mut().flatten() }
 }
 
-impl<T> Default for List<T> {
-    fn default() -> Self { Self::new() }
-}
+impl<T> Default for List<T> { fn default() -> Self { Self::new() } }
 
 impl<T> FromIterator<T> for List<T> {
     fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
         let v: Vec<T> = iter.into_iter().collect();
-        if v.is_empty() { return Self::new(); }
         let n = v.len();
-        let nb = (n / (Self::MIN_B/2)).min(((n as f64)*2.0).sqrt().ceil() as usize).max(1);
+        let nb = n.div_ceil(Self::MIN_B/2).min(((n as f64)*2.0).sqrt().ceil() as usize);
         let mut bkt = Vec::with_capacity(nb);
         let mut off = Vec::with_capacity(nb+1);
         off.push(0);
-        let mut it = v.into_iter();
-        let mut acc = 0u32;
+        let mut iter = v.into_iter();
+        let mut m = 0u32;
         for i in 0..nb {
-            let len = n*(i+1)/nb - n*i/nb;
-            let cur: Vec<T> = it.by_ref().take(len).collect();
-            acc += cur.len() as u32;
-            off.push(acc);
+            let cur: Vec<T> = iter.by_ref().take(n*(i+1)/nb - n*i/nb).collect();
+            m += cur.len() as u32;
+            off.push(m);
             bkt.push(cur);
         }
         Self { bkt, off }
     }
 }
 
-impl<T> Index<usize> for List<T> {
-    type Output = T;
-    fn index(&self, i: usize) -> &Self::Output { self.get(i).unwrap() }
-}
-
-impl<T> IndexMut<usize> for List<T> {
-    fn index_mut(&mut self, i: usize) -> &mut Self::Output { self.get_mut(i).unwrap() }
-}
-
-impl<T> IntoIterator for List<T> {
-    type Item = T;
-    type IntoIter = std::iter::Flatten<std::vec::IntoIter<Vec<T>>>;
-    fn into_iter(self) -> Self::IntoIter { self.bkt.into_iter().flatten() }
-}
-
-impl<'a, T> IntoIterator for &'a List<T> {
-    type Item = &'a T;
-    type IntoIter = std::iter::Flatten<std::slice::Iter<'a, Vec<T>>>;
-    fn into_iter(self) -> Self::IntoIter { self.iter() }
-}
-
-impl<'a, T> IntoIterator for &'a mut List<T> {
-    type Item = &'a mut T;
-    type IntoIter = std::iter::Flatten<std::slice::IterMut<'a, Vec<T>>>;
-    fn into_iter(self) -> Self::IntoIter { self.iter_mut() }
-}
-
-impl<T: Debug> Debug for List<T> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        f.debug_list().entries(self.iter()).finish()
-    }
-}
+impl<T> Index<usize> for List<T> { type Output = T; fn index(&self, i: usize) -> &Self::Output { self.get(i).unwrap() } }
+impl<T> IndexMut<usize> for List<T> { fn index_mut(&mut self, i: usize) -> &mut Self::Output { self.get_mut(i).unwrap() } }
+impl<T> IntoIterator for List<T> { type Item = T; type IntoIter = std::iter::Flatten<std::vec::IntoIter<Vec<T>>>; fn into_iter(self) -> Self::IntoIter { self.bkt.into_iter().flatten() } }
+impl<T: Debug> Debug for List<T> { fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result { f.debug_list().entries(self.iter()).finish() } }
 
 
 
@@ -302,15 +249,20 @@ mod tests {
         let mut list = List::new();
         assert!(list.is_empty());
         assert_eq!(list.pop(), None);
+        assert!(list.split(0).is_empty());
         assert_invariants(&list);
 
-        list.push(10);
+        list.insert(0, 10);
         list.push(30);
         list.insert(1, 20);
         list.insert(0, 5);
         list.insert(4, 40);
         assert_invariants(&list);
+        assert_invariants(&std::iter::empty::<i32>().collect::<List<_>>());
         assert_eq!(list.iter().copied().collect::<Vec<_>>(), vec![5, 10, 20, 30, 40]);
+        assert_eq!(list.clone().into_iter().collect::<Vec<_>>(), vec![5, 10, 20, 30, 40]);
+        for x in list.iter_mut() { *x += 1; }
+        for x in list.iter_mut() { *x -= 1; }
         assert_eq!(list.get(0), Some(&5));
         assert_eq!(list.get(list.len()-1), Some(&40));
         assert_eq!(list[2], 20);
