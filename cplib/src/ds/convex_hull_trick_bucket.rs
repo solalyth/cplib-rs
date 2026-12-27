@@ -8,7 +8,7 @@
 ///
 /// # 計算量
 ///
-/// - `add_line`: amortized $O(\sqrt{N})$
+/// - `add_line`: $O(\sqrt{N})$
 /// - `query`: $O(\log N)$
 ///
 /// # 参考
@@ -96,14 +96,12 @@ impl ConvexHullTrick {
 
     fn rebuild(&mut self) {
         let n = self.len;
-        let nb = (n / (Self::MIN_B/2)).min(((n as f64)*2.0).sqrt().ceil() as usize).max(1);
-        let mut it = std::mem::take(&mut self.bkt).into_iter().flatten();
-        self.bkt = Vec::with_capacity(nb);
-        self.max_a = Vec::with_capacity(nb);
-        self.max_r = Vec::with_capacity(nb);
+        let nb = n.div_ceil(Self::MIN_B/2).min(((n as f64)*2.0).sqrt().ceil() as usize);
+        let mut iter = std::mem::take(&mut self.bkt).into_iter().flatten();
+        self.max_a.clear();
+        self.max_r.clear();
         for i in 0..nb {
-            let len = n*(i+1)/nb - n*i/nb;
-            let cur: Vec<Line> = it.by_ref().take(len).collect();
+            let cur: Vec<Line> = iter.by_ref().take(n*(i+1)/nb - n*i/nb).collect();
             let last = *cur.last().unwrap();
             self.max_a.push(last.a);
             self.max_r.push(last.r);
@@ -111,7 +109,7 @@ impl ConvexHullTrick {
         }
     }
 
-    /// 直線 `y = a*x + b` を追加する。amortized $O(\sqrt{N})$
+    /// 直線 `y = a*x + b` を追加する。$O(\sqrt{N})$
     ///
     /// # Panics
     ///
@@ -149,8 +147,7 @@ impl ConvexHullTrick {
             del.push((rb, ri));
             cur_r = self.next_pos(rb, ri);
         }
-        while let Some((lb, li)) = cur_l {
-            let Some((plb, pli)) = self.prev_pos(lb, li) else { break; };
+        while let Some((lb, li)) = cur_l && let Some((plb, pli)) = self.prev_pos(lb, li) {
             let ll = self.bkt[lb][li];
             if self.bkt[plb][pli].r < sep((ll.a, ll.b), (a, b)) { break; }
             del.push((lb, li));
@@ -185,9 +182,7 @@ impl ConvexHullTrick {
     }
 }
 
-impl Default for ConvexHullTrick {
-    fn default() -> Self { Self::new() }
-}
+impl Default for ConvexHullTrick { fn default() -> Self { Self::new() } }
 
 
 
