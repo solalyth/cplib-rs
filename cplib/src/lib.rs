@@ -29,7 +29,7 @@ pub mod algo {
 pub mod bbst {
     pub mod implicit_treap;
     pub mod splay_tree;
-    pub mod blist;
+    pub mod bucket_list;
 }
 
 
