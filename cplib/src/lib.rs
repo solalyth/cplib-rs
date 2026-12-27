@@ -68,6 +68,8 @@ pub mod ds {
     pub mod convex_hull_trick_set;
     pub mod convex_hull_trick_bucket;
     pub mod dyn_lichao_tree;
+    pub mod slope_trick;
+    pub mod slope_trick_bucket;
     pub mod disjoint_sparse_table;
     
     // pub mod wavelet_matrix;
