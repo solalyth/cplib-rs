@@ -130,13 +130,12 @@ impl<K: Ord + Clone, V> BucketMap<K, V> {
 
     /// キーに対応する要素を削除して値を返す。$O(\sqrt{N})$
     pub fn remove(&mut self, key: &K) -> Option<V> {
-        let (b, idx) = self.partition_point_pos(|k| k < key)?;
-        if self.bkt[b][idx].0 != *key { return None; }
-        Some(self.remove_at(b, idx).1)
+        if let Some((b, idx)) = self.partition_point_pos(|k| k < key) && self.bkt[b][idx].0 == *key { return Some(self.remove_at(b, idx).1); }
+        None
     }
 
-    pub fn first(&self) -> Option<(&K, &V)> { let (k, v) = self.bkt.first()?.first()?; Some((k, v)) }
-    pub fn last(&self) -> Option<(&K, &V)> { let (k, v) = self.bkt.last()?.last()?; Some((k, v)) }
+    pub fn first(&self) -> Option<(&K, &V)> { self.bkt.first()?.first().map(|(k, v)| (k, v)) }
+    pub fn last(&self) -> Option<(&K, &V)> { self.bkt.last()?.last().map(|(k, v)| (k, v)) }
     pub fn nth(&self, i: usize) -> Option<(&K, &V)> { let (b, idx) = self.locate(i)?; let (k, v) = &self.bkt[b][idx]; Some((k, v)) }
     pub fn nth_mut(&mut self, i: usize) -> Option<(&K, &mut V)> { let (b, idx) = self.locate(i)?; let (k, v) = &mut self.bkt[b][idx]; Some((k, v)) }
 

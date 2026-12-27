@@ -70,15 +70,8 @@ impl<T> List<T> {
         res
     }
 
-    pub fn get(&self, i: usize) -> Option<&T> {
-        let (b, idx) = self.locate(i)?;
-        Some(&self.bkt[b][idx])
-    }
-
-    pub fn get_mut(&mut self, i: usize) -> Option<&mut T> {
-        let (b, idx) = self.locate(i)?;
-        Some(&mut self.bkt[b][idx])
-    }
+    pub fn get(&self, i: usize) -> Option<&T> { self.locate(i).map(|(b, idx)| &self.bkt[b][idx]) }
+    pub fn get_mut(&mut self, i: usize) -> Option<&mut T> { self.locate(i).map(|(b, idx)| &mut self.bkt[b][idx]) }
 
     pub fn push(&mut self, x: T) {
         if self.is_empty() { self.bkt.push(vec![x]); self.off.push(1); return; }

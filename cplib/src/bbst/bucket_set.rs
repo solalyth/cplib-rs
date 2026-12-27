@@ -102,10 +102,7 @@ impl<T: Ord + Clone> BucketSet<T> {
         }
     }
 
-    pub fn contains(&self, x: &T) -> bool {
-        let Some((b, idx)) = self.partition_point_pos(|v| v < x) else { return false; };
-        &self.bkt[b][idx] == x
-    }
+    pub fn contains(&self, x: &T) -> bool { self.partition_point_pos(|v| v < x).is_some_and(|(b, idx)| &self.bkt[b][idx] == x) }
 
     /// 要素を挿入する。新規追加された場合は `true` を返す。$O(\sqrt{N})$
     pub fn insert(&mut self, x: T) -> bool {
@@ -122,10 +119,8 @@ impl<T: Ord + Clone> BucketSet<T> {
 
     /// 要素を削除する。存在した場合は `true` を返す。$O(\sqrt{N})$
     pub fn remove(&mut self, x: &T) -> bool {
-        let Some((b, idx)) = self.partition_point_pos(|v| v < x) else { return false; };
-        if &self.bkt[b][idx] != x { return false; }
-        self.remove_at(b, idx);
-        true
+        if let Some((b, idx)) = self.partition_point_pos(|v| v < x) && &self.bkt[b][idx] == x { self.remove_at(b, idx); return true; }
+        false
     }
 
     /// `other` の要素をすべて統合する（小さい方を大きい方にマージ）。
@@ -136,7 +131,7 @@ impl<T: Ord + Clone> BucketSet<T> {
 
     pub fn first(&self) -> Option<&T> { self.bkt.first()?.first() }
     pub fn last(&self) -> Option<&T> { self.bkt.last()?.last() }
-    pub fn nth(&self, i: usize) -> Option<&T> { let (b, idx) = self.locate(i)?; Some(&self.bkt[b][idx]) }
+    pub fn nth(&self, i: usize) -> Option<&T> { self.locate(i).map(|(b, idx)| &self.bkt[b][idx]) }
 
     /// `i` 番目の要素を削除して返す。$O(\sqrt{N})$
     ///
