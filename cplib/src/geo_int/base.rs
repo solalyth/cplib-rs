@@ -1,12 +1,13 @@
 //! # Memo
 //! 
-//! - ピックの定理 ... 2*三角形の面積 = 2*内部の格子点 + 境界の格子点 - 1
+//! - ピックの定理 ... 2*面積 = 2*内部の格子点 + 境界の格子点 - 2
 
-use std::ops::{Add, Mul, Sub};
+use std::ops::{Add, Mul, Neg, Sub};
 use std::fmt;
+use crate::gcd;
 
 /// 二乗オーダーが計算可能な整数型
-type Int = i64;
+pub type Int = i64;
 
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Point { pub x: Int, pub y: Int }
@@ -63,6 +64,7 @@ impl Point {
 
 impl Add for Point { type Output = Self; fn add(self, r: Self) -> Self::Output { Point::new(self.x+r.x, self.y+r.y) } }
 impl Sub for Point { type Output = Self; fn sub(self, r: Self) -> Self::Output { Point::new(self.x-r.x, self.y-r.y) } }
+impl Neg for Point { type Output = Self; fn neg(self) -> Self::Output { Point::new(-self.x, -self.y) } }
 impl<T: Into<Int>> Mul<T> for Point { type Output = Self; fn mul(self, r: T) -> Self::Output { let r = r.into(); Point::new(self.x*r, self.y*r) } }
 impl fmt::Debug for Point { fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "({}, {})", self.x, self.y) } }
 
@@ -71,8 +73,16 @@ pub struct Line { pub a: Int, pub b: Int, pub c: Int }
 
 impl Line {
     pub fn new(a: Int, b: Int, c: Int) -> Self { Line { a, b, c } }
+    /// `p -> q` を通る直線。進行方向の左側で `eval(r) > 0`（`p.ccw(q, r)` と同符号）。
     pub fn from_point(p: Point, q: Point) -> Self {
-        Line { a: q.y-p.y, b: p.x-q.x, c: p.y*q.x - p.x*q.y }
+        Line { a: p.y-q.y, b: q.x-p.x, c: p.x*q.y - p.y*q.x }
+    }
+    pub fn eval(self, p: Point) -> Int { self.a*p.x + self.b*p.y + self.c }
+    pub fn normalize(self) -> Self {
+        let g = gcd!(self.a.abs(), self.b.abs(), self.c.abs());
+        if g == 0 { return self; }
+        let (a, b, c) = (self.a/g, self.b/g, self.c/g);
+        if (a, b, c) < (0, 0, 0) { Line::new(-a, -b, -c) } else { Line::new(a, b, c) }
     }
     
     pub fn is_parallel(self, l: Line) -> bool { self.a*l.b == self.b*l.a }
@@ -111,6 +121,10 @@ impl Segment {
     pub fn is_parallel(self, s: Segment) -> bool {
         self.dir().cross(s.dir()) == 0
     }
+
+    pub fn contains(self, p: Point) -> bool {
+        (self.1 - self.0).cross(p - self.0) == 0 && (self.0 - p).dot(self.1 - p) <= 0
+    }
 }
 
 
@@ -141,5 +155,23 @@ mod tests {
         assert!(0 < d);
         assert_eq!(l1.a as i128 * p.x as i128 + l1.b as i128 * p.y as i128 + l1.c as i128 * d as i128, 0);
         assert_eq!(l2.a as i128 * p.x as i128 + l2.b as i128 * p.y as i128 + l2.c as i128 * d as i128, 0);
+    }
+
+    #[test]
+    fn test_line_sign_normalize_and_segment_contains() {
+        let p = Point::new(0, 0);
+        let q = Point::new(2, 0);
+        let l = Line::from_point(p, q);
+        assert_eq!(l.eval(Point::new(1, 3)).signum(), p.ccw(q, Point::new(1, 3)));
+        assert_eq!(l.eval(Point::new(1, -3)).signum(), p.ccw(q, Point::new(1, -3)));
+        assert_eq!(l.normalize(), Line::from_point(q, p).normalize());
+
+        let s = Segment(p, q);
+        assert!(s.contains(Point::new(0, 0)));
+        assert!(s.contains(Point::new(1, 0)));
+        assert!(!s.contains(Point::new(3, 0)));
+        assert!(!s.contains(Point::new(1, 1)));
+        assert!(Segment(p, p).contains(p));
+        assert!(!Segment(p, p).contains(q));
     }
 }

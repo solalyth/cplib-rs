@@ -88,6 +88,8 @@ pub mod ds_sub {
 pub mod geo_int {
     pub mod base;
     pub mod convex_hull;
+    pub mod polygon;
+    pub mod closest_pair;
 }
 
 
