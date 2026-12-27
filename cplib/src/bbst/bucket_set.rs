@@ -82,7 +82,27 @@ impl<T: Ord + Clone> BucketSet<T> {
         } else if idx == self.bkt[b].len() {
             self.max[b] = self.bkt[b].last().unwrap().clone();
         }
+        if 16 < self.bkt.len() && self.len()*4 < self.bkt.len()*self.bkt.len() { self.rebuild(); }
         res
+    }
+
+    fn rebuild(&mut self) {
+        let n = self.len();
+        let nb = (n / (Self::MIN_B/2)).min(((n as f64)*2.0).sqrt().ceil() as usize).max(1);
+        let mut it = std::mem::take(&mut self.bkt).into_iter().flatten();
+        self.bkt = Vec::with_capacity(nb);
+        self.max = Vec::with_capacity(nb);
+        self.off.clear();
+        self.off.push(0);
+        let mut acc = 0u32;
+        for i in 0..nb {
+            let len = n*(i+1)/nb - n*i/nb;
+            let cur: Vec<T> = it.by_ref().take(len).collect();
+            self.max.push(cur.last().unwrap().clone());
+            acc += cur.len() as u32;
+            self.off.push(acc);
+            self.bkt.push(cur);
+        }
     }
 
     pub fn contains(&self, x: &T) -> bool {
@@ -299,5 +319,10 @@ mod tests {
         }
         assert_invariants(&bs);
         assert!(bs.iter().eq(bt.iter()));
+
+        let mut big: BucketSet<i32> = (0..3000).collect();
+        for x in (0..3000).filter(|x| x%60 != 0) { assert!(big.remove(&x)); }
+        assert_invariants(&big);
+        assert!(big.bkt.len() <= 16);
     }
 }

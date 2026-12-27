@@ -1,4 +1,5 @@
 use std::fmt::{Debug, Formatter};
+use std::ops::Index;
 
 /// Bucket Map (平方分割による順序付き連想配列)
 ///
@@ -19,7 +20,7 @@ use std::fmt::{Debug, Formatter};
 ///
 /// # 搭載機能
 ///
-/// - `Clone`, `Debug`, `Default`, `FromIterator`, `IntoIterator`
+/// - `Clone`, `Debug`, `Default`, `FromIterator`, `Index<&K>`, `IntoIterator`
 #[derive(Clone)]
 pub struct BucketMap<K, V> {
     bkt: Vec<Vec<(K, V)>>,
@@ -80,7 +81,27 @@ impl<K: Ord + Clone, V> BucketMap<K, V> {
         } else if idx == self.bkt[b].len() {
             self.max[b] = self.bkt[b].last().unwrap().0.clone();
         }
+        if 16 < self.bkt.len() && self.len()*4 < self.bkt.len()*self.bkt.len() { self.rebuild(); }
         res
+    }
+
+    fn rebuild(&mut self) {
+        let n = self.len();
+        let nb = (n / (Self::MIN_B/2)).min(((n as f64)*2.0).sqrt().ceil() as usize).max(1);
+        let mut it = std::mem::take(&mut self.bkt).into_iter().flatten();
+        self.bkt = Vec::with_capacity(nb);
+        self.max = Vec::with_capacity(nb);
+        self.off.clear();
+        self.off.push(0);
+        let mut acc = 0u32;
+        for i in 0..nb {
+            let len = n*(i+1)/nb - n*i/nb;
+            let cur: Vec<(K, V)> = it.by_ref().take(len).collect();
+            self.max.push(cur.last().unwrap().0.clone());
+            acc += cur.len() as u32;
+            self.off.push(acc);
+            self.bkt.push(cur);
+        }
     }
 
     pub fn contains_key(&self, key: &K) -> bool { self.get(key).is_some() }
@@ -228,6 +249,11 @@ impl<'a, K, V> IntoIterator for &'a BucketMap<K, V> {
     fn into_iter(self) -> Self::IntoIter { self.bkt.iter().flatten() }
 }
 
+impl<K: Ord + Clone, V> Index<&K> for BucketMap<K, V> {
+    type Output = V;
+    fn index(&self, key: &K) -> &Self::Output { self.get(key).unwrap() }
+}
+
 impl<K: Ord + Clone + Debug, V: Debug> Debug for BucketMap<K, V> {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         f.debug_map().entries(self.iter()).finish()
@@ -280,6 +306,7 @@ mod tests {
         assert_eq!(map.first(), Some((&10, &"a")));
         assert_eq!(map.last(), Some((&30, &"c")));
         assert_eq!(map.get(&20), Some(&"B"));
+        assert_eq!(map[&20], "B");
         assert_eq!(map.nth(1), Some((&20, &"B")));
         *map.nth_mut(1).unwrap().1 = "BB";
         assert_eq!(map.get(&20), Some(&"BB"));
@@ -351,5 +378,10 @@ mod tests {
         }
         assert_invariants(&bm);
         assert!(bm.iter().eq(bt.iter()));
+
+        let mut big: BucketMap<i32, i32> = (0..3000).map(|x| (x, x)).collect();
+        for x in (0..3000).filter(|x| x%60 != 0) { assert_eq!(big.remove(&x), Some(x)); }
+        assert_invariants(&big);
+        assert!(big.bkt.len() <= 16);
     }
 }

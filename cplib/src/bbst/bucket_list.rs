@@ -22,7 +22,7 @@ use std::ops::{Index, IndexMut};
 ///
 /// # 搭載機能
 ///
-/// - `Clone`, `Debug`, `Index<usize>`, `IndexMut<usize>`, `IntoIterator`
+/// - `Clone`, `Debug`, `Default`, `FromIterator`, `Index<usize>`, `IndexMut<usize>`, `IntoIterator`
 #[derive(Clone)]
 pub struct List<T> {
     bkt: Vec<Vec<T>>,
@@ -65,6 +65,7 @@ impl<T> List<T> {
         let res = self.bkt[b].remove(i);
         for o in &mut self.off[b+1..] { *o -= 1; }
         if self.bkt[b].is_empty() { self.bkt.remove(b); self.off.remove(b+1); }
+        if 16 < self.bkt.len() && self.len()*4 < self.bkt.len()*self.bkt.len() { self.rebuild(); }
         res
     }
 
@@ -86,13 +87,14 @@ impl<T> List<T> {
         self.insert_at(b, i, x);
     }
 
-    /// 末尾の要素を削除して返す。$O(1)$
+    /// 末尾の要素を削除して返す。amortized $O(1)$
     pub fn pop(&mut self) -> Option<T> {
         if self.is_empty() { return None; }
         let b = self.bkt.len()-1;
         let res = self.bkt[b].pop().unwrap();
         *self.off.last_mut().unwrap() -= 1;
         if self.bkt[b].is_empty() { self.bkt.pop(); self.off.pop(); }
+        if 16 < self.bkt.len() && self.len()*4 < self.bkt.len()*self.bkt.len() { self.rebuild(); }
         Some(res)
     }
 
@@ -216,6 +218,32 @@ impl<T> List<T> {
 
     pub fn iter_mut(&mut self) -> std::iter::Flatten<std::slice::IterMut<'_, Vec<T>>> {
         self.bkt.iter_mut().flatten()
+    }
+}
+
+impl<T> Default for List<T> {
+    fn default() -> Self { Self::new() }
+}
+
+impl<T> FromIterator<T> for List<T> {
+    fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
+        let v: Vec<T> = iter.into_iter().collect();
+        if v.is_empty() { return Self::new(); }
+        let n = v.len();
+        let nb = (n / (Self::MIN_B/2)).min(((n as f64)*2.0).sqrt().ceil() as usize).max(1);
+        let mut bkt = Vec::with_capacity(nb);
+        let mut off = Vec::with_capacity(nb+1);
+        off.push(0);
+        let mut it = v.into_iter();
+        let mut acc = 0u32;
+        for i in 0..nb {
+            let len = n*(i+1)/nb - n*i/nb;
+            let cur: Vec<T> = it.by_ref().take(len).collect();
+            acc += cur.len() as u32;
+            off.push(acc);
+            bkt.push(cur);
+        }
+        Self { bkt, off }
     }
 }
 
@@ -385,5 +413,12 @@ mod tests {
         }
         assert_eq!(small.iter().copied().collect::<Vec<_>>(), (0..1000).collect::<Vec<_>>());
         assert!(small.bkt.len() <= 64);
+
+        let mut built: List<usize> = (0..3000).collect();
+        assert_invariants(&built);
+        assert!(List::<usize>::default().is_empty());
+        while 50 < built.len() { built.remove(built.len()/2); }
+        assert_invariants(&built);
+        assert!(built.bkt.len() <= 16);
     }
 }
