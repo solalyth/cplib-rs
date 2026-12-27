@@ -3,24 +3,17 @@ use std::ops::Index;
 
 /// Bucket MultiSet (平方分割による重複対応の順序付き集合)
 ///
-/// 昇順に並んだ要素を複数のバケット (`Vec<Vec<T>>`) に分割して管理する。
-/// 各バケットの最大値 `max` と開始位置の累積和 `off` (`Vec<u32>`) を別配列で保持し、
-/// 要素探索・個数取得・順位・k 番目アクセスをともに $O(\log N)$ で行う。
-///
-/// 1 バケットの長さが $\max(\lfloor B/2 \rfloor, 64)$（$B$ はバケット数）を超えると半分に分割する。
-/// 挿入・削除コストはバケット内 `memmove`（$\propto S \cdot \mathrm{sizeof}(T)$）と `off` 加算（$\propto 4B$）の和であり、
-/// 分割比 $S/B = 1/2$ で定常時に $B \approx \sqrt{2N}$、バケット長 $S \approx \sqrt{N/2}$ となる。
+/// ソート列をバケットに分割して管理する。定常時、バケット数 $B$ およびバケット長 $S$ は $B \approx \sqrt{2N},~ S \approx \sqrt{N/2}$ となる。
 ///
 /// # バケット維持ルール
 ///
-/// 1. **分割 (`insert_at`)**：バケット長 $S$ が $\max(\lfloor B/2 \rfloor, 64)$ を超えたら半分に分割する（下限 64 は序盤の細分化防止）。
-/// 2. **空バケット削除 (`remove_at`)**：要素数 0 になったバケットは即削除し、全バケット非空を保つ。
-/// 3. **再構築 (`rebuild`)**：削除で $16 < B$ かつ $4N < B^2$（平均長 $< B/4$）になったら均等に $B \approx \sqrt{2N}$ 個へ作り直す。
+/// 1. `insert_at`: バケット長 $S$ が $\max(\lfloor B/2 \rfloor, 64)$ を超えたら 2 つに分割する。
+/// 2. `rebuild`: 削除で $16 < B$ かつ $4N < B^2$（平均長 $< B/4$）になったら作り直す。
 ///
 /// # 計算量
 ///
 /// - `first`, `last`: $O(1)$
-/// - `contains`, `count`, `nth`, `lower_bound`, `upper_bound`: $O(\log N)$
+/// - `contains`, `count`, `nth`, `Index`, `lower_bound`, `upper_bound`, `partition_point`: $O(\log N)$
 /// - `insert`, `remove`, `remove_nth`: $O(\sqrt{N})$
 /// - `merge`: $O(\min(|A|, |B|) \sqrt{\max(|A|, |B|)})$
 /// - `FromIterator`: $O(N \log N)$
@@ -45,18 +38,11 @@ impl<T: Ord + Clone> BucketMultiSet<T> {
     pub fn len(&self) -> usize { *self.off.last().unwrap() as _ }
     pub fn is_empty(&self) -> bool { self.len() == 0 }
 
-    fn lower_bound_pos(&self, x: &T) -> Option<(usize, usize)> {
-        let b = self.max.partition_point(|m| m < x);
+    fn partition_point_pos(&self, mut pred: impl FnMut(&T) -> bool) -> Option<(usize, usize)> {
+        let b = self.max.partition_point(|m| pred(m));
         if b == self.bkt.len() { return None; }
         let bkt = &self.bkt[b];
-        Some((b, bkt[..bkt.len()-1].partition_point(|v| v < x)))
-    }
-
-    fn upper_bound_pos(&self, x: &T) -> Option<(usize, usize)> {
-        let b = self.max.partition_point(|m| m <= x);
-        if b == self.bkt.len() { return None; }
-        let bkt = &self.bkt[b];
-        Some((b, bkt[..bkt.len()-1].partition_point(|v| v <= x)))
+        Some((b, bkt[..bkt.len()-1].partition_point(pred)))
     }
 
     fn locate(&self, i: usize) -> Option<(usize, usize)> {
@@ -103,7 +89,6 @@ impl<T: Ord + Clone> BucketMultiSet<T> {
         let n = self.len();
         let nb = n.div_ceil(Self::MIN_B/2).min(((n as f64)*2.0).sqrt().ceil() as usize);
         let mut iter = std::mem::take(&mut self.bkt).into_iter().flatten();
-        self.bkt = Vec::with_capacity(nb);
         self.max.clear();
         self.off.clear();
         self.off.push(0);
@@ -118,13 +103,13 @@ impl<T: Ord + Clone> BucketMultiSet<T> {
     }
 
     pub fn contains(&self, x: &T) -> bool {
-        let Some((b, idx)) = self.lower_bound_pos(x) else { return false; };
+        let Some((b, idx)) = self.partition_point_pos(|v| v < x) else { return false; };
         &self.bkt[b][idx] == x
     }
 
     /// `x` の個数を返す。$O(\log N)$
     pub fn count(&self, x: &T) -> usize {
-        let Some((b, idx)) = self.lower_bound_pos(x) else { return 0; };
+        let Some((b, idx)) = self.partition_point_pos(|v| v < x) else { return 0; };
         if &self.bkt[b][idx] != x { return 0; }
         if x < &self.max[b] { return self.bkt[b][idx..].partition_point(|v| v <= x); }
         self.upper_bound(x) - (self.off[b] as usize + idx)
@@ -132,20 +117,15 @@ impl<T: Ord + Clone> BucketMultiSet<T> {
 
     /// 要素を 1 つ挿入する。$O(\sqrt{N})$
     pub fn insert(&mut self, x: T) {
-        if let Some((b, idx)) = self.upper_bound_pos(&x) { self.insert_at(b, idx, x); return; }
-        if self.is_empty() {
-            self.max.push(x.clone());
-            self.bkt.push(vec![x]);
-            self.off.push(1);
-            return;
-        }
+        if let Some((b, idx)) = self.partition_point_pos(|v| v <= &x) { self.insert_at(b, idx, x); return; }
+        if self.is_empty() { self.max.push(x.clone()); self.bkt.push(vec![x]); self.off.push(1); return; }
         let b = self.bkt.len()-1;
         self.insert_at(b, self.bkt[b].len(), x);
     }
 
     /// `x` を 1 つ削除する。存在した場合は `true` を返す。$O(\sqrt{N})$
     pub fn remove(&mut self, x: &T) -> bool {
-        let Some((b, idx)) = self.lower_bound_pos(x) else { return false; };
+        let Some((b, idx)) = self.partition_point_pos(|v| v < x) else { return false; };
         if &self.bkt[b][idx] != x { return false; }
         self.remove_at(b, idx);
         true
@@ -159,36 +139,27 @@ impl<T: Ord + Clone> BucketMultiSet<T> {
 
     pub fn first(&self) -> Option<&T> { self.bkt.first()?.first() }
     pub fn last(&self) -> Option<&T> { self.bkt.last()?.last() }
+    pub fn nth(&self, i: usize) -> Option<&T> { let (b, idx) = self.locate(i)?; Some(&self.bkt[b][idx]) }
 
-    /// 0-indexed で `i` 番目の要素を返す。$O(\log N)$
-    pub fn nth(&self, i: usize) -> Option<&T> {
-        let (b, idx) = self.locate(i)?;
-        Some(&self.bkt[b][idx])
-    }
-
-    /// 0-indexed で `i` 番目の要素を削除して返す。$O(\sqrt{N})$
+    /// `i` 番目の要素を削除して返す。$O(\sqrt{N})$
     ///
     /// # Panics
     ///
     /// if not `i < self.len()`
-    pub fn remove_nth(&mut self, i: usize) -> T {
-        let (b, idx) = self.locate(i).unwrap();
-        self.remove_at(b, idx)
-    }
+    pub fn remove_nth(&mut self, i: usize) -> T { let (b, idx) = self.locate(i).unwrap(); self.remove_at(b, idx) }
 
     /// `x` 以上の最小要素のインデックス（`x` 未満の要素数）を返す。$O(\log N)$
-    pub fn lower_bound(&self, x: &T) -> usize {
-        self.lower_bound_pos(x).map_or(self.len(), |(b, idx)| self.off[b] as usize + idx)
-    }
+    pub fn lower_bound(&self, x: &T) -> usize { self.partition_point(|v| v < x) }
 
     /// `x` より大きい最小要素のインデックス（`x` 以下の要素数）を返す。$O(\log N)$
-    pub fn upper_bound(&self, x: &T) -> usize {
-        self.upper_bound_pos(x).map_or(self.len(), |(b, idx)| self.off[b] as usize + idx)
+    pub fn upper_bound(&self, x: &T) -> usize { self.partition_point(|v| v <= x) }
+
+    /// `pred` が `true` から `false` に切り替わる最初の位置を返す。$O(\log N)$
+    pub fn partition_point(&self, pred: impl FnMut(&T) -> bool) -> usize {
+        self.partition_point_pos(pred).map_or(self.len(), |(b, idx)| self.off[b] as usize + idx)
     }
 
-    pub fn iter(&self) -> std::iter::Flatten<std::slice::Iter<'_, Vec<T>>> {
-        self.bkt.iter().flatten()
-    }
+    pub fn iter(&self) -> std::iter::Flatten<std::slice::Iter<'_, Vec<T>>> { self.bkt.iter().flatten() }
 }
 
 impl<T: Ord + Clone> Default for BucketMultiSet<T> { fn default() -> Self { Self::new() } }
@@ -197,23 +168,11 @@ impl<T: Ord + Clone> FromIterator<T> for BucketMultiSet<T> {
     fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
         let mut v: Vec<T> = iter.into_iter().collect();
         v.sort();
-
-        let n = v.len();
-        let nb = n.div_ceil(Self::MIN_B/2).min(((n as f64)*2.0).sqrt().ceil() as usize);
-        let mut bkt = Vec::with_capacity(nb);
-        let mut max = Vec::with_capacity(nb);
-        let mut off = Vec::with_capacity(nb+1);
-        off.push(0);
-        let mut iter = v.into_iter();
-        let mut m = 0u32;
-        for i in 0..nb {
-            let cur: Vec<T> = iter.by_ref().take(n*(i+1)/nb - n*i/nb).collect();
-            max.push(cur.last().unwrap().clone());
-            m += cur.len() as u32;
-            off.push(m);
-            bkt.push(cur);
-        }
-        Self { bkt, max, off }
+        let mut res = Self::new();
+        res.off.push(v.len() as _);
+        res.bkt.push(v);
+        res.rebuild();
+        res
     }
 }
 
@@ -327,6 +286,7 @@ mod tests {
                 _ => {
                     assert_eq!(bs.lower_bound(&k), bt.range(..k).map(|(_, &c)| c).sum::<usize>());
                     assert_eq!(bs.upper_bound(&k), bt.range(..=k).map(|(_, &c)| c).sum::<usize>());
+                    assert_eq!(bs.partition_point(|&v| v < k), bt.range(..k).map(|(_, &c)| c).sum::<usize>());
                 }
             }
             assert_eq!(bs.len(), total);

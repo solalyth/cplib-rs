@@ -3,24 +3,17 @@ use std::ops::Index;
 
 /// Bucket Map (平方分割による順序付き連想配列)
 ///
-/// キー昇順に並んだ要素を複数のバケット (`Vec<Vec<(K, V)>>`) に分割して管理する。
-/// 各バケットの最大キー `max` と開始位置の累積和 `off` (`Vec<u32>`) を別配列で保持し、
-/// キー探索と順位・k 番目アクセスをともに $O(\log N)$ で行う。
-///
-/// 1 バケットの長さが $\max(\lfloor B/2 \rfloor, 64)$（$B$ はバケット数）を超えると半分に分割する。
-/// 挿入・削除コストはバケット内 `memmove`（$\propto S \cdot \mathrm{sizeof}((K, V))$）と `off` 加算（$\propto 4B$）の和であり、
-/// 分割比 $S/B = 1/2$ で定常時に $B \approx \sqrt{2N}$、バケット長 $S \approx \sqrt{N/2}$ となる。
+/// ソート列をバケットに分割して管理する。定常時、バケット数 $B$ およびバケット長 $S$ は $B \approx \sqrt{2N},~ S \approx \sqrt{N/2}$ となる。
 ///
 /// # バケット維持ルール
 ///
-/// 1. **分割 (`insert_at`)**：バケット長 $S$ が $\max(\lfloor B/2 \rfloor, 64)$ を超えたら半分に分割する（下限 64 は序盤の細分化防止）。
-/// 2. **空バケット削除 (`remove_at`)**：要素数 0 になったバケットは即削除し、全バケット非空を保つ。
-/// 3. **再構築 (`rebuild`)**：削除で $16 < B$ かつ $4N < B^2$（平均長 $< B/4$）になったら均等に $B \approx \sqrt{2N}$ 個へ作り直す。
+/// 1. `insert_at`: バケット長 $S$ が $\max(\lfloor B/2 \rfloor, 64)$ を超えたら 2 つに分割する。
+/// 2. `rebuild`: 削除で $16 < B$ かつ $4N < B^2$（平均長 $< B/4$）になったら作り直す。
 ///
 /// # 計算量
 ///
 /// - `first`, `last`: $O(1)$
-/// - `contains_key`, `get`, `get_mut`, `nth`, `nth_mut`, `lower_bound`, `upper_bound`: $O(\log N)$
+/// - `contains_key`, `get/get_mut`, `nth/nth_mut`, `Index`, `lower_bound`, `upper_bound`, `partition_point`: $O(\log N)$
 /// - `insert`, `remove`, `remove_nth`: $O(\sqrt{N})$
 /// - `FromIterator`: $O(N \log N)$
 ///
@@ -44,11 +37,11 @@ impl<K: Ord + Clone, V> BucketMap<K, V> {
     pub fn len(&self) -> usize { *self.off.last().unwrap() as _ }
     pub fn is_empty(&self) -> bool { self.len() == 0 }
 
-    fn lower_bound_pos(&self, key: &K) -> Option<(usize, usize)> {
-        let b = self.max.partition_point(|m| m < key);
+    fn partition_point_pos(&self, mut pred: impl FnMut(&K) -> bool) -> Option<(usize, usize)> {
+        let b = self.max.partition_point(|m| pred(m));
         if b == self.bkt.len() { return None; }
         let bkt = &self.bkt[b];
-        Some((b, bkt[..bkt.len()-1].partition_point(|(k, _)| k < key)))
+        Some((b, bkt[..bkt.len()-1].partition_point(|(k, _)| pred(k))))
     }
 
     fn locate(&self, i: usize) -> Option<(usize, usize)> {
@@ -95,7 +88,6 @@ impl<K: Ord + Clone, V> BucketMap<K, V> {
         let n = self.len();
         let nb = n.div_ceil(Self::MIN_B/2).min(((n as f64)*2.0).sqrt().ceil() as usize);
         let mut iter = std::mem::take(&mut self.bkt).into_iter().flatten();
-        self.bkt = Vec::with_capacity(nb);
         self.max.clear();
         self.off.clear();
         self.off.push(0);
@@ -112,30 +104,25 @@ impl<K: Ord + Clone, V> BucketMap<K, V> {
     pub fn contains_key(&self, key: &K) -> bool { self.get(key).is_some() }
 
     pub fn get(&self, key: &K) -> Option<&V> {
-        let (b, idx) = self.lower_bound_pos(key)?;
+        let (b, idx) = self.partition_point_pos(|k| k < key)?;
         let (k, v) = &self.bkt[b][idx];
         (k == key).then_some(v)
     }
 
     pub fn get_mut(&mut self, key: &K) -> Option<&mut V> {
-        let (b, idx) = self.lower_bound_pos(key)?;
+        let (b, idx) = self.partition_point_pos(|k| k < key)?;
         let (k, v) = &mut self.bkt[b][idx];
         (k == key).then_some(v)
     }
 
     /// キーと値を挿入する。既にキーが存在する場合は値を上書きし、古い値を返す。$O(\sqrt{N})$
     pub fn insert(&mut self, key: K, val: V) -> Option<V> {
-        if let Some((b, idx)) = self.lower_bound_pos(&key) {
+        if let Some((b, idx)) = self.partition_point_pos(|k| k < &key) {
             if self.bkt[b][idx].0 == key { return Some(std::mem::replace(&mut self.bkt[b][idx].1, val)); }
             self.insert_at(b, idx, key, val);
             return None;
         }
-        if self.is_empty() {
-            self.max.push(key.clone());
-            self.bkt.push(vec![(key, val)]);
-            self.off.push(1);
-            return None;
-        }
+        if self.is_empty() { self.max.push(key.clone()); self.bkt.push(vec![(key, val)]); self.off.push(1); return None; }
         let b = self.bkt.len()-1;
         self.insert_at(b, self.bkt[b].len(), key, val);
         None
@@ -143,65 +130,36 @@ impl<K: Ord + Clone, V> BucketMap<K, V> {
 
     /// キーに対応する要素を削除して値を返す。$O(\sqrt{N})$
     pub fn remove(&mut self, key: &K) -> Option<V> {
-        let (b, idx) = self.lower_bound_pos(key)?;
+        let (b, idx) = self.partition_point_pos(|k| k < key)?;
         if self.bkt[b][idx].0 != *key { return None; }
         Some(self.remove_at(b, idx).1)
     }
 
-    pub fn first(&self) -> Option<(&K, &V)> {
-        let (k, v) = self.bkt.first()?.first()?;
-        Some((k, v))
-    }
+    pub fn first(&self) -> Option<(&K, &V)> { let (k, v) = self.bkt.first()?.first()?; Some((k, v)) }
+    pub fn last(&self) -> Option<(&K, &V)> { let (k, v) = self.bkt.last()?.last()?; Some((k, v)) }
+    pub fn nth(&self, i: usize) -> Option<(&K, &V)> { let (b, idx) = self.locate(i)?; let (k, v) = &self.bkt[b][idx]; Some((k, v)) }
+    pub fn nth_mut(&mut self, i: usize) -> Option<(&K, &mut V)> { let (b, idx) = self.locate(i)?; let (k, v) = &mut self.bkt[b][idx]; Some((k, v)) }
 
-    pub fn last(&self) -> Option<(&K, &V)> {
-        let (k, v) = self.bkt.last()?.last()?;
-        Some((k, v))
-    }
-
-    /// 0-indexed で `i` 番目の `(key, val)` を返す。$O(\log N)$
-    pub fn nth(&self, i: usize) -> Option<(&K, &V)> {
-        let (b, idx) = self.locate(i)?;
-        let (k, v) = &self.bkt[b][idx];
-        Some((k, v))
-    }
-
-    /// 0-indexed で `i` 番目の `(key, &mut val)` を返す。$O(\log N)$
-    pub fn nth_mut(&mut self, i: usize) -> Option<(&K, &mut V)> {
-        let (b, idx) = self.locate(i)?;
-        let (k, v) = &mut self.bkt[b][idx];
-        Some((k, v))
-    }
-
-    /// 0-indexed で `i` 番目の要素を削除して `(key, val)` を返す。$O(\sqrt{N})$
+    /// `i` 番目の要素を削除して `(key, val)` を返す。$O(\sqrt{N})$
     ///
     /// # Panics
     ///
     /// if not `i < self.len()`
-    pub fn remove_nth(&mut self, i: usize) -> (K, V) {
-        let (b, idx) = self.locate(i).unwrap();
-        self.remove_at(b, idx)
-    }
+    pub fn remove_nth(&mut self, i: usize) -> (K, V) { let (b, idx) = self.locate(i).unwrap(); self.remove_at(b, idx) }
 
     /// `key` 以上の最小要素のインデックス（`key` 未満の要素数）を返す。$O(\log N)$
-    pub fn lower_bound(&self, key: &K) -> usize {
-        self.lower_bound_pos(key).map_or(self.len(), |(b, idx)| self.off[b] as usize + idx)
-    }
+    pub fn lower_bound(&self, key: &K) -> usize { self.partition_point(|k| k < key) }
 
     /// `key` より大きい最小要素のインデックス（`key` 以下の要素数）を返す。$O(\log N)$
-    pub fn upper_bound(&self, key: &K) -> usize {
-        let b = self.max.partition_point(|m| m <= key);
-        if b == self.bkt.len() { return self.len(); }
-        let bkt = &self.bkt[b];
-        self.off[b] as usize + bkt[..bkt.len()-1].partition_point(|(k, _)| k <= key)
+    pub fn upper_bound(&self, key: &K) -> usize { self.partition_point(|k| k <= key) }
+
+    /// `pred` が `true` から `false` に切り替わる最初の位置を返す。$O(\log N)$
+    pub fn partition_point(&self, pred: impl FnMut(&K) -> bool) -> usize {
+        self.partition_point_pos(pred).map_or(self.len(), |(b, idx)| self.off[b] as usize + idx)
     }
 
-    pub fn iter(&self) -> impl DoubleEndedIterator<Item = (&K, &V)> {
-        self.bkt.iter().flatten().map(|(k, v)| (k, v))
-    }
-
-    pub fn iter_mut(&mut self) -> impl DoubleEndedIterator<Item = (&K, &mut V)> {
-        self.bkt.iter_mut().flatten().map(|(k, v)| (&*k, v))
-    }
+    pub fn iter(&self) -> impl DoubleEndedIterator<Item = (&K, &V)> { self.bkt.iter().flatten().map(|(k, v)| (k, v)) }
+    pub fn iter_mut(&mut self) -> impl DoubleEndedIterator<Item = (&K, &mut V)> { self.bkt.iter_mut().flatten().map(|(k, v)| (&*k, v)) }
 }
 
 impl<K: Ord + Clone, V> Default for BucketMap<K, V> { fn default() -> Self { Self::new() } }
@@ -211,29 +169,12 @@ impl<K: Ord + Clone, V> FromIterator<(K, V)> for BucketMap<K, V> {
         let mut v: Vec<(K, V)> = iter.into_iter().collect();
         v.sort_by(|a, b| a.0.cmp(&b.0));
         // 重複キーは後の値を採用する (BTreeMap::from_iter と同じ)
-        let mut w = 0;
-        for i in 0..v.len() {
-            if 0 < w && v[w-1].0 == v[i].0 { v.swap(w-1, i); }
-            else { v.swap(w, i); w += 1; }
-        }
-        v.truncate(w);
-
-        let n = v.len();
-        let nb = n.div_ceil(Self::MIN_B/2).min(((n as f64)*2.0).sqrt().ceil() as usize);
-        let mut bkt = Vec::with_capacity(nb);
-        let mut max = Vec::with_capacity(nb);
-        let mut off = Vec::with_capacity(nb+1);
-        off.push(0);
-        let mut iter = v.into_iter();
-        let mut m = 0u32;
-        for i in 0..nb {
-            let cur: Vec<(K, V)> = iter.by_ref().take(n*(i+1)/nb - n*i/nb).collect();
-            max.push(cur.last().unwrap().0.clone());
-            m += cur.len() as u32;
-            off.push(m);
-            bkt.push(cur);
-        }
-        Self { bkt, max, off }
+        v.dedup_by(|a, b| a.0 == b.0 && { std::mem::swap(&mut a.1, &mut b.1); true });
+        let mut res = Self::new();
+        res.off.push(v.len() as _);
+        res.bkt.push(v);
+        res.rebuild();
+        res
     }
 }
 
@@ -346,6 +287,7 @@ mod tests {
                 5 => {
                     assert_eq!(bm.lower_bound(&k), bt.range(..k).count());
                     assert_eq!(bm.upper_bound(&k), bt.range(..=k).count());
+                    assert_eq!(bm.partition_point(|&kk| kk < k), bt.range(..k).count());
                 }
                 6 if !bt.is_empty() => {
                     if let Some(v) = bm.get_mut(&k) { *v += 1; *bt.get_mut(&k).unwrap() += 1; }

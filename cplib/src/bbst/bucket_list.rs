@@ -3,19 +3,13 @@ use std::ops::{Index, IndexMut};
 
 /// Bucket List (平方分割による可変長配列)
 ///
-/// 要素を複数のバケット (`Vec<Vec<T>>`) に分割して管理するリスト。
-/// 各バケットの開始位置の累積和 `off` を `Vec<u32>` で保持し、アクセスと `partition_point` を $O(\log N)$ で行う。
-///
-/// 1 バケットの長さが $\max(\lfloor B/2 \rfloor, 64)$（$B$ はバケット数）を超えると半分に分割する。
-/// 挿入・削除コストはバケット内 `memmove`（$\propto S \cdot \mathrm{sizeof}(T)$）と `off` 加算（$\propto 4B$）の和であり、
-/// 分割比 $S/B = 1/2$ で定常時に $B \approx \sqrt{2N}$、バケット長 $S \approx \sqrt{N/2}$ となる。
+/// 列をバケットに分割して管理する。定常時、バケット数 $B$ およびバケット長 $S$ は $B \approx \sqrt{2N},~ S \approx \sqrt{N/2}$ となる。
 ///
 /// # バケット維持ルール
 ///
-/// 1. **分割 (`insert_at`)**：バケット長 $S$ が $\max(\lfloor B/2 \rfloor, 64)$ を超えたら半分に分割する（下限 64 は序盤の細分化防止）。
-/// 2. **空バケット削除 (`remove_at`)**：要素数 0 になったバケットは即削除し、全バケット非空を保つ。
-/// 3. **再構築 (`rebuild`)**：削除や `concat` で $16 < B$ かつ $4N < B^2$（平均長 $< B/4$）になったら均等に $B \approx \sqrt{2N}$ 個へ作り直す。
-/// 4. **境界マージ (`concat`)**：連結境目の 2 バケットの合計長が閾値以下なら 1 つに結合して $B$ の増加を抑える。
+/// 1. `insert_at`: バケット長 $S$ が $\max(\lfloor B/2 \rfloor, 64)$ を超えたら 2 つに分割する。
+/// 2. `rebuild`: 削除や `concat` で $16 < B$ かつ $4N < B^2$（平均長 $< B/4$）になったら作り直す。
+/// 3. `concat`: 連結境目の 2 バケットの合計長が閾値以下なら 1 つに結合して $B$ の増加を抑える。
 ///
 /// # 参考
 ///
@@ -23,8 +17,8 @@ use std::ops::{Index, IndexMut};
 ///
 /// # 計算量
 ///
-/// - `push`, `pop`, `get(0)`, `get(len - 1)`: amortized $O(1)$
-/// - `get`, `get_mut`, `Index`, `IndexMut`, `partition_point`: $O(\log N)$
+/// - `push`, `pop`, `get(0)`, `get(len-1)`: $O(1)$
+/// - `get/get_mut`, `Index/IndexMut`, `partition_point`: $O(\log N)$
 /// - `insert`, `remove`, `split`, `concat`: $O(\sqrt{N})$
 ///
 /// # 搭載機能
@@ -163,7 +157,7 @@ impl<T> List<T> {
         }
     }
 
-    /// `rhs` を末尾に連結する。amortized $O(\sqrt{N + M})$
+    /// `rhs` を末尾に連結する。$O(\sqrt{N + M})$
     pub fn concat(&mut self, rhs: Self) {
         if rhs.is_empty() { return; }
         if self.is_empty() { *self = rhs; return; }
@@ -205,20 +199,11 @@ impl<T> Default for List<T> { fn default() -> Self { Self::new() } }
 impl<T> FromIterator<T> for List<T> {
     fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
         let v: Vec<T> = iter.into_iter().collect();
-        let n = v.len();
-        let nb = n.div_ceil(Self::MIN_B/2).min(((n as f64)*2.0).sqrt().ceil() as usize);
-        let mut bkt = Vec::with_capacity(nb);
-        let mut off = Vec::with_capacity(nb+1);
-        off.push(0);
-        let mut iter = v.into_iter();
-        let mut m = 0u32;
-        for i in 0..nb {
-            let cur: Vec<T> = iter.by_ref().take(n*(i+1)/nb - n*i/nb).collect();
-            m += cur.len() as u32;
-            off.push(m);
-            bkt.push(cur);
-        }
-        Self { bkt, off }
+        let mut res = Self::new();
+        res.off.push(v.len() as _);
+        res.bkt.push(v);
+        res.rebuild();
+        res
     }
 }
 
