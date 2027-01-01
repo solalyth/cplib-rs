@@ -1,3 +1,4 @@
+use std::borrow::Borrow;
 use std::fmt::{Debug, Formatter};
 use std::ops::Index;
 
@@ -102,10 +103,11 @@ impl<T: Ord + Clone> BucketMultiSet<T> {
         }
     }
 
-    pub fn contains(&self, x: &T) -> bool { self.partition_point_pos(|v| v < x).is_some_and(|(b, idx)| &self.bkt[b][idx] == x) }
+    pub fn contains(&self, x: impl Borrow<T>) -> bool { let x = x.borrow(); self.partition_point_pos(|v| v < x).is_some_and(|(b, idx)| &self.bkt[b][idx] == x) }
 
     /// `x` の個数を返す。$O(\log N)$
-    pub fn count(&self, x: &T) -> usize {
+    pub fn count(&self, x: impl Borrow<T>) -> usize {
+        let x = x.borrow();
         let Some((b, idx)) = self.partition_point_pos(|v| v < x) else { return 0; };
         if &self.bkt[b][idx] != x { return 0; }
         if x < &self.max[b] { return self.bkt[b][idx..].partition_point(|v| v <= x); }
@@ -121,7 +123,8 @@ impl<T: Ord + Clone> BucketMultiSet<T> {
     }
 
     /// `x` を 1 つ削除する。存在した場合は `true` を返す。$O(\sqrt{N})$
-    pub fn remove(&mut self, x: &T) -> bool {
+    pub fn remove(&mut self, x: impl Borrow<T>) -> bool {
+        let x = x.borrow();
         if let Some((b, idx)) = self.partition_point_pos(|v| v < x) && &self.bkt[b][idx] == x { self.remove_at(b, idx); return true; }
         false
     }
@@ -144,10 +147,10 @@ impl<T: Ord + Clone> BucketMultiSet<T> {
     pub fn remove_nth(&mut self, i: usize) -> T { let (b, idx) = self.locate(i).unwrap(); self.remove_at(b, idx) }
 
     /// `x` 以上の最小要素のインデックス（`x` 未満の要素数）を返す。$O(\log N)$
-    pub fn lower_bound(&self, x: &T) -> usize { self.partition_point(|v| v < x) }
+    pub fn lower_bound(&self, x: impl Borrow<T>) -> usize { let x = x.borrow(); self.partition_point(|v| v < x) }
 
     /// `x` より大きい最小要素のインデックス（`x` 以下の要素数）を返す。$O(\log N)$
-    pub fn upper_bound(&self, x: &T) -> usize { self.partition_point(|v| v <= x) }
+    pub fn upper_bound(&self, x: impl Borrow<T>) -> usize { let x = x.borrow(); self.partition_point(|v| v <= x) }
 
     /// `pred` が `true` から `false` に切り替わる最初の位置を返す。$O(\log N)$
     pub fn partition_point(&self, pred: impl FnMut(&T) -> bool) -> usize {
@@ -216,17 +219,20 @@ mod tests {
         assert_invariants(&a);
         assert!(2 <= a.bkt.len());
         assert_eq!(a.len(), 209);
-        assert_eq!(a.count(&0), 1);
+        assert!(a.contains(1));
+        assert_eq!(a.count(0), 1);
         assert_eq!(a.count(&1), 202);
-        assert_eq!(a.count(&2), 1);
+        assert_eq!(a.count(2), 1);
         assert_eq!(a.count(&3), 2);
-        assert_eq!(a.count(&4), 0);
+        assert_eq!(a.count(4), 0);
         assert_eq!(a.count(&5), 3);
-        assert_eq!(a.count(&9), 0);
+        assert_eq!(a.count(9), 0);
+        assert_eq!(a.lower_bound(2), 203);
         assert_eq!(a.lower_bound(&2), 203);
+        assert_eq!(a.upper_bound(1), 203);
         assert_eq!(a.upper_bound(&1), 203);
         assert_eq!(a[203], 2);
-        assert!(a.remove(&1));
+        assert!(a.remove(1));
         assert_eq!(a.count(&1), 201);
         assert_invariants(&a);
         assert_eq!(a.iter().rev().copied().collect::<Vec<_>>(), a.clone().into_iter().rev().collect::<Vec<_>>());

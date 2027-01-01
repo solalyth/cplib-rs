@@ -1,75 +1,90 @@
 use std::collections::VecDeque;
 
+type Int = i64;
+const ABS_MAX_A: Int = 2e9 as Int;
+const ABS_MAX_B: Int = 4e18 as Int;
 
-/// 最大値を取る区間の区切れを返す。すなわち、`x in (-inf, sep]` ならば左が最大で、`(sep, inf)` ならば右が最大である。
-fn sep(l: (i64, i64), r: (i64, i64)) -> i64 {
-    debug_assert!(l.0 < r.0);
-    (l.1 - r.1).div_euclid(r.0 - l.0)
+/// `l.0 < m.0 < r.0` のとき、`m` が `l`, `r` に覆われずに必要なら `true` を返す。
+#[inline]
+fn check(l: (Int, Int), m: (Int, Int), r: (Int, Int)) -> bool {
+    debug_assert!(l.0 < m.0 && m.0 < r.0);
+    i128::from(l.1-m.1)*i128::from(r.0-m.0) < i128::from(m.1-r.1)*i128::from(m.0-l.0)
 }
 
 
 
-/// 一次関数の集合に対して、点 `x` における最大値を求めることができる。
-/// 
-/// - 直線追加 (push_front/push_back): amortized `O(1)`
-/// - point max クエリ: `O(log N)`
-/// 
-/// # Reference
-/// 
-/// - [クエリが整数の Convex Hull Trick の凸判定 (noshi91)](https://noshi91.hatenablog.com/entry/2021/03/23/200810)
-#[derive(Debug)]
+/// VecDeque による Convex Hull Trick (最大値クエリ)
+///
+/// 一次関数 `(a, b)` やクエリ `x` について `-2e9 <= a, x <= 2e9, -4e18 <= b <= 4e18` であることを要請する。
+///
+/// # 計算量
+///
+/// - `push_front`, `push_back`: amortized $O(1)$
+/// - `query`: $O(\log N)$
+///
+/// # 搭載機能
+///
+/// - `Clone`, `Debug`, `Default`
+#[derive(Clone, Debug, Default)]
 pub struct ConvexHullTrick {
-    dat: VecDeque<(i64, i64)>,
+    dat: VecDeque<(Int, Int)>,
 }
 
 impl ConvexHullTrick {
-    pub fn new() -> Self {
-        Self { dat: VecDeque::new() }
-    }
-    
-    /// `a` は末尾の傾き以上である必要がある。
-    pub fn push_back(&mut self, a: i64, b: i64) {
-        if let Some(r) = self.dat.back() {
-            assert!(r.0 <= a);
-            if r.0 == a {
-                if b <= r.1 { return; } else { self.dat.pop_back(); }
-            }
+    pub fn new() -> Self { Self { dat: VecDeque::new() } }
+
+    /// 末尾に直線 `y = a*x + b` を追加する（`a` は末尾の傾き以上）。
+    ///
+    /// # Panics
+    ///
+    /// if not `-2e9 <= a <= 2e9 && -4e18 <= b <= 4e18` and `self.dat.back().is_none_or(|r| r.0 <= a)`
+    pub fn push_back(&mut self, a: Int, b: Int) {
+        assert!(a.unsigned_abs() <= ABS_MAX_A as _ && b.unsigned_abs() <= ABS_MAX_B as _);
+        if let Some(&(ra, rb)) = self.dat.back() {
+            assert!(ra <= a);
+            if ra == a { if b <= rb { return; } else { self.dat.pop_back(); } }
         }
-        
-        while self.dat.len() >= 2 {
-            let l = self.dat[self.dat.len()-2];
-            let r = self.dat[self.dat.len()-1];
-            if sep(l, r) < sep(r, (a, b)) { break; }
+        while 2 <= self.dat.len() && !check(self.dat[self.dat.len()-2], self.dat[self.dat.len()-1], (a, b)) {
             self.dat.pop_back();
         }
         self.dat.push_back((a, b));
     }
-    
-    pub fn push_front(&mut self, a: i64, b: i64) {
-        if let Some(l) = self.dat.front() {
-            assert!(a <= l.0);
-            if l.0 == a {
-                if b <= l.1 { return; } else { self.dat.pop_front(); }
-            }
+
+    /// 先頭に直線 `y = a*x + b` を追加する（`a` は先頭の傾き以下）。
+    ///
+    /// # Panics
+    ///
+    /// if not `-2e9 <= a <= 2e9 && -4e18 <= b <= 4e18` and `self.dat.front().is_none_or(|l| a <= l.0)`
+    pub fn push_front(&mut self, a: Int, b: Int) {
+        assert!(a.unsigned_abs() <= ABS_MAX_A as _ && b.unsigned_abs() <= ABS_MAX_B as _);
+        if let Some(&(la, lb)) = self.dat.front() {
+            assert!(a <= la);
+            if la == a { if b <= lb { return; } else { self.dat.pop_front(); } }
         }
-        
-        while self.dat.len() >= 2 {
-            let m = self.dat[0];
-            let r = self.dat[1];
-            if sep((a, b), m) < sep(m, r) { break; }
+        while 2 <= self.dat.len() && !check((a, b), self.dat[0], self.dat[1]) {
             self.dat.pop_front();
         }
         self.dat.push_front((a, b));
     }
-    
-    pub fn query(&self, x: i64) -> i64 {
-        let (mut ok, mut ng) = (0, self.dat.len());
-        while ng-ok > 1 {
-            let i = (ok+ng)/2;
-            if x <= sep(self.dat[i-1], self.dat[i]) { ng = i; } else { ok = i; }
+
+    /// 点 `x` における最大値を返す。$O(\log N)$
+    ///
+    /// # Panics
+    ///
+    /// if not `!self.dat.is_empty() && -2e9 <= x <= 2e9`
+    pub fn query(&self, x: Int) -> Int {
+        assert!(!self.dat.is_empty() && x.unsigned_abs() <= ABS_MAX_A as _);
+        let eval = |(a, b): (Int, Int)| a*x + b;
+        let (s1, s2) = self.dat.as_slices();
+        let s = if let (Some(&l), Some(&r)) = (s1.last(), s2.first()) && eval(l) < eval(r) { s2 } else { s1 };
+        let (mut base, mut len) = (0, s.len());
+        while 1 < len {
+            let half = len/2;
+            let mid = base + half;
+            if eval(s[mid-1]) < eval(s[mid]) { base = mid; }
+            len -= half;
         }
-        let (a, b) = self.dat[ok];
-        a*x + b
+        eval(s[base])
     }
 }
 
@@ -99,7 +114,7 @@ mod tests {
         use rand::{Rng, SeedableRng};
         let mut rng = rand::rngs::StdRng::seed_from_u64(1);
         for _ in 0..100 {
-            let mut lines: Vec<(i64, i64)> = (0..25)
+            let mut lines: Vec<(Int, Int)> = (0..25)
                 .map(|_| (rng.random_range(-20..=20), rng.random_range(-100..=100)))
                 .collect();
             lines.sort_by_key(|l| l.0);
@@ -107,10 +122,15 @@ mod tests {
             for &(a, b) in &lines { back.push_back(a, b); }
             let mut front = ConvexHullTrick::new();
             for &(a, b) in lines.iter().rev() { front.push_front(a, b); }
+            let mut both = ConvexHullTrick::new();
+            let mid = lines.len()/2;
+            for &(a, b) in &lines[mid..] { both.push_back(a, b); }
+            for &(a, b) in lines[..mid].iter().rev() { both.push_front(a, b); }
             for x in -30..=30 {
-                let want = lines.iter().map(|&(a, b)| a * x + b).max().unwrap();
+                let want = lines.iter().map(|&(a, b)| a*x + b).max().unwrap();
                 assert_eq!(back.query(x), want);
                 assert_eq!(front.query(x), want);
+                assert_eq!(both.query(x), want);
             }
         }
     }

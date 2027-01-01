@@ -1,3 +1,4 @@
+use std::borrow::Borrow;
 use std::fmt::{Debug, Formatter};
 use std::ops::Index;
 
@@ -102,7 +103,7 @@ impl<T: Ord + Clone> BucketSet<T> {
         }
     }
 
-    pub fn contains(&self, x: &T) -> bool { self.partition_point_pos(|v| v < x).is_some_and(|(b, idx)| &self.bkt[b][idx] == x) }
+    pub fn contains(&self, x: impl Borrow<T>) -> bool { let x = x.borrow(); self.partition_point_pos(|v| v < x).is_some_and(|(b, idx)| &self.bkt[b][idx] == x) }
 
     /// 要素を挿入する。新規追加された場合は `true` を返す。$O(\sqrt{N})$
     pub fn insert(&mut self, x: T) -> bool {
@@ -118,7 +119,8 @@ impl<T: Ord + Clone> BucketSet<T> {
     }
 
     /// 要素を削除する。存在した場合は `true` を返す。$O(\sqrt{N})$
-    pub fn remove(&mut self, x: &T) -> bool {
+    pub fn remove(&mut self, x: impl Borrow<T>) -> bool {
+        let x = x.borrow();
         if let Some((b, idx)) = self.partition_point_pos(|v| v < x) && &self.bkt[b][idx] == x { self.remove_at(b, idx); return true; }
         false
     }
@@ -141,10 +143,10 @@ impl<T: Ord + Clone> BucketSet<T> {
     pub fn remove_nth(&mut self, i: usize) -> T { let (b, idx) = self.locate(i).unwrap(); self.remove_at(b, idx) }
 
     /// `x` 以上の最小要素のインデックス（`x` 未満の要素数）を返す。$O(\log N)$
-    pub fn lower_bound(&self, x: &T) -> usize { self.partition_point(|v| v < x) }
+    pub fn lower_bound(&self, x: impl Borrow<T>) -> usize { let x = x.borrow(); self.partition_point(|v| v < x) }
 
     /// `x` より大きい最小要素のインデックス（`x` 以下の要素数）を返す。$O(\log N)$
-    pub fn upper_bound(&self, x: &T) -> usize { self.partition_point(|v| v <= x) }
+    pub fn upper_bound(&self, x: impl Borrow<T>) -> usize { let x = x.borrow(); self.partition_point(|v| v <= x) }
 
     /// `pred` が `true` から `false` に切り替わる最初の位置を返す。$O(\log N)$
     pub fn partition_point(&self, pred: impl FnMut(&T) -> bool) -> usize {
@@ -214,11 +216,14 @@ mod tests {
         assert_eq!(a.len(), 204);
         assert_eq!(a.first(), Some(&0));
         assert_eq!(a.last(), Some(&399));
+        assert!(a.contains(5));
+        assert_eq!(a.lower_bound(5), 5);
         assert_eq!(a.lower_bound(&5), 5);
+        assert_eq!(a.upper_bound(5), 6);
         assert_eq!(a.upper_bound(&5), 6);
         assert_eq!(a[5], 5);
         assert_eq!(a.remove_nth(0), 0);
-        assert!(a.remove(&5));
+        assert!(a.remove(5));
         assert!(!a.remove(&5));
         assert_invariants(&a);
         assert_eq!(a.iter().rev().copied().collect::<Vec<_>>(), a.clone().into_iter().rev().collect::<Vec<_>>());

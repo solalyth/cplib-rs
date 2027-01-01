@@ -1,10 +1,14 @@
+type Int = i64;
+const ABS_MAX_A: Int = 2e9 as Int;
+const ABS_MAX_B: Int = 4e18 as Int;
+
 /// 平方分割バケットによる Convex Hull Trick (最大値クエリ)
 ///
 /// 一次関数 `f(x) = a*x + b` の集合に対して、点 `x` における最大値を求める。
 /// バケットごとの最大傾き `max_a` と最大区間右端 `max_r` を別配列で持ち、
 /// `BTreeSet` を使わずに傾き探索・クエリ探索をともに $O(\log N)$ で行う。
 ///
-/// 一次関数 `(a, b)` やクエリ `x` について `-4e9 <= a, b, x <= 4e9` であることを要請する。
+/// 一次関数 `(a, b)` やクエリ `x` について `-2e9 <= a, x <= 2e9, -4e18 <= b <= 4e18` であることを要請する。
 ///
 /// # 計算量
 ///
@@ -21,33 +25,33 @@
 #[derive(Clone, Debug)]
 pub struct ConvexHullTrick {
     bkt: Vec<Vec<Line>>,
-    max_a: Vec<i64>,
-    max_r: Vec<i64>,
+    max_a: Vec<Int>,
+    max_r: Vec<Int>,
     len: usize,
 }
 
 #[derive(Clone, Copy, Debug)]
 struct Line {
-    a: i64,
-    b: i64,
-    r: i64,
+    a: Int,
+    b: Int,
+    r: Int,
 }
 
 /// 左の直線 `l` が最大となる右端 `x` を返す（`x <= sep` なら左、`sep < x` なら右が最大）。
 #[inline]
-fn sep(l: (i64, i64), r: (i64, i64)) -> i64 {
+fn sep(l: (Int, Int), r: (Int, Int)) -> Int {
     debug_assert!(l.0 < r.0);
     (l.1 - r.1).div_euclid(r.0 - l.0)
 }
 
 impl ConvexHullTrick {
-    const MIN_B: usize = 64;
+    const MIN_B: usize = 32;
 
     pub fn new() -> Self {
         Self {
-            bkt: vec![vec![Line { a: 0, b: -4e18 as i64, r: i64::MAX }]],
+            bkt: vec![vec![Line { a: 0, b: -ABS_MAX_B, r: Int::MAX }]],
             max_a: vec![0],
-            max_r: vec![i64::MAX],
+            max_r: vec![Int::MAX],
             len: 1,
         }
     }
@@ -68,7 +72,7 @@ impl ConvexHullTrick {
         if idx == self.bkt[b].len() { self.max_a[b] = line.a; self.max_r[b] = line.r; }
         self.bkt[b].insert(idx, line);
         self.len += 1;
-        if (self.bkt.len()/2).max(Self::MIN_B) < self.bkt[b].len() {
+        if (self.bkt.len()/4).max(Self::MIN_B) < self.bkt[b].len() {
             let mid = self.bkt[b].len()/2;
             let r = self.bkt[b].split_off(mid);
             let llast = *self.bkt[b].last().unwrap();
@@ -96,7 +100,7 @@ impl ConvexHullTrick {
 
     fn rebuild(&mut self) {
         let n = self.len;
-        let nb = n.div_ceil(Self::MIN_B/2).min(((n as f64)*2.0).sqrt().ceil() as usize);
+        let nb = n.div_ceil(Self::MIN_B/2).min(((n as f64)*4.0).sqrt().ceil() as usize);
         let mut iter = std::mem::take(&mut self.bkt).into_iter().flatten();
         self.max_a.clear();
         self.max_r.clear();
@@ -113,9 +117,9 @@ impl ConvexHullTrick {
     ///
     /// # Panics
     ///
-    /// if not `-4e18 <= a, b <= 4e18`
-    pub fn add_line(&mut self, a: i64, b: i64) {
-        assert!(-4e18 as i64 <= a && a <= 4e18 as i64 && -4e18 as i64 <= b && b <= 4e18 as i64);
+    /// if not `-2e9 <= a <= 2e9 && -4e18 <= b <= 4e18`
+    pub fn add_line(&mut self, a: Int, b: Int) {
+        assert!(a.unsigned_abs() <= ABS_MAX_A as _ && b.unsigned_abs() <= ABS_MAX_B as _);
 
         let mut nb = self.max_a.partition_point(|&m| m < a);
         let ni = if nb < self.bkt.len() {
@@ -139,7 +143,7 @@ impl ConvexHullTrick {
             if ll.r < sep((ll.a, ll.b), (a, b)) { return; }
         }
 
-        let mut qr = i64::MAX;
+        let mut qr = Int::MAX;
         while let Some((rb, ri)) = cur_r {
             let rl = self.bkt[rb][ri];
             let s = sep((a, b), (rl.a, rl.b));
@@ -167,14 +171,19 @@ impl ConvexHullTrick {
             for &(db, di) in del[1..].iter().rev() { self.remove_at(db, di); }
             self.bkt[ib][ii] = Line { a, b, r: qr };
             if ii+1 == self.bkt[ib].len() { self.max_a[ib] = a; self.max_r[ib] = qr; }
-            if 16 < self.bkt.len() && self.len*4 < self.bkt.len()*self.bkt.len() { self.rebuild(); }
+            if 16 < self.bkt.len() && self.len*8 < self.bkt.len()*self.bkt.len() { self.rebuild(); }
         } else {
             self.insert_at(nb, ni, Line { a, b, r: qr });
         }
     }
 
     /// 点 `x` における最大値を返す。$O(\log N)$
-    pub fn query(&self, x: i64) -> i64 {
+    ///
+    /// # Panics
+    ///
+    /// if not `-2e9 <= x <= 2e9`
+    pub fn query(&self, x: Int) -> Int {
+        assert!(x.unsigned_abs() <= ABS_MAX_A as _);
         let b = self.max_r.partition_point(|&m| m < x);
         let bkt = &self.bkt[b];
         let l = bkt[bkt[..bkt.len()-1].partition_point(|l| l.r < x)];
@@ -253,9 +262,9 @@ mod tests {
         for a in 0..3000i64 { big.add_line(2*a, -a*a); }
         assert_invariants(&big);
         assert!(16 < big.bkt.len());
-        big.add_line(0, 1_000_000_000_000);
+        big.add_line(0, 100_000_000);
         assert_invariants(&big);
         assert!(big.bkt.len() <= 16);
-        assert_eq!(big.query(0), 1_000_000_000_000);
+        assert_eq!(big.query(0), 100_000_000);
     }
 }

@@ -64,7 +64,6 @@ pub mod ds {
     // pub mod foldable_deque;
     // pub mod sparse_segtree;
     pub mod convex_hull_trick_deque;
-    pub mod convex_hull_trick_set;
     pub mod convex_hull_trick_bucket;
     pub mod dyn_lichao_tree;
     pub mod slope_trick;

@@ -1,3 +1,4 @@
+use std::borrow::Borrow;
 use std::fmt::{Debug, Formatter};
 use std::ops::Index;
 
@@ -101,15 +102,17 @@ impl<K: Ord + Clone, V> BucketMap<K, V> {
         }
     }
 
-    pub fn contains_key(&self, key: &K) -> bool { self.get(key).is_some() }
+    pub fn contains_key(&self, key: impl Borrow<K>) -> bool { self.get(key).is_some() }
 
-    pub fn get(&self, key: &K) -> Option<&V> {
+    pub fn get(&self, key: impl Borrow<K>) -> Option<&V> {
+        let key = key.borrow();
         let (b, idx) = self.partition_point_pos(|k| k < key)?;
         let (k, v) = &self.bkt[b][idx];
         (k == key).then_some(v)
     }
 
-    pub fn get_mut(&mut self, key: &K) -> Option<&mut V> {
+    pub fn get_mut(&mut self, key: impl Borrow<K>) -> Option<&mut V> {
+        let key = key.borrow();
         let (b, idx) = self.partition_point_pos(|k| k < key)?;
         let (k, v) = &mut self.bkt[b][idx];
         (k == key).then_some(v)
@@ -129,7 +132,8 @@ impl<K: Ord + Clone, V> BucketMap<K, V> {
     }
 
     /// キーに対応する要素を削除して値を返す。$O(\sqrt{N})$
-    pub fn remove(&mut self, key: &K) -> Option<V> {
+    pub fn remove(&mut self, key: impl Borrow<K>) -> Option<V> {
+        let key = key.borrow();
         if let Some((b, idx)) = self.partition_point_pos(|k| k < key) && self.bkt[b][idx].0 == *key { return Some(self.remove_at(b, idx).1); }
         None
     }
@@ -147,10 +151,10 @@ impl<K: Ord + Clone, V> BucketMap<K, V> {
     pub fn remove_nth(&mut self, i: usize) -> (K, V) { let (b, idx) = self.locate(i).unwrap(); self.remove_at(b, idx) }
 
     /// `key` 以上の最小要素のインデックス（`key` 未満の要素数）を返す。$O(\log N)$
-    pub fn lower_bound(&self, key: &K) -> usize { self.partition_point(|k| k < key) }
+    pub fn lower_bound(&self, key: impl Borrow<K>) -> usize { let key = key.borrow(); self.partition_point(|k| k < key) }
 
     /// `key` より大きい最小要素のインデックス（`key` 以下の要素数）を返す。$O(\log N)$
-    pub fn upper_bound(&self, key: &K) -> usize { self.partition_point(|k| k <= key) }
+    pub fn upper_bound(&self, key: impl Borrow<K>) -> usize { let key = key.borrow(); self.partition_point(|k| k <= key) }
 
     /// `pred` が `true` から `false` に切り替わる最初の位置を返す。$O(\log N)$
     pub fn partition_point(&self, pred: impl FnMut(&K) -> bool) -> usize {
@@ -231,14 +235,15 @@ mod tests {
         assert_eq!(map.nth(1), Some((&20, &"B")));
         *map.nth_mut(1).unwrap().1 = "BB";
         assert_eq!(map.get(&20), Some(&"BB"));
-        assert_eq!(map.lower_bound(&10), 0);
+        assert_eq!(map.lower_bound(10), 0);
         assert_eq!(map.lower_bound(&15), 1);
-        assert_eq!(map.lower_bound(&20), 1);
+        assert_eq!(map.lower_bound(20), 1);
         assert_eq!(map.lower_bound(&30), 2);
-        assert_eq!(map.lower_bound(&31), 3);
-        assert_eq!(map.upper_bound(&20), 2);
+        assert_eq!(map.lower_bound(31), 3);
+        assert_eq!(map.upper_bound(20), 2);
         assert_eq!(map.upper_bound(&30), 3);
-        assert_eq!(map.remove(&20), Some("BB"));
+        assert_eq!(map.get(20), Some(&"BB"));
+        assert_eq!(map.remove(20), Some("BB"));
         assert_eq!(map.remove_nth(0), (10, "a"));
         assert_eq!(map.remove_nth(0), (30, "c"));
         assert!(map.is_empty());
