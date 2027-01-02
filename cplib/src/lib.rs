@@ -13,6 +13,7 @@ pub mod algo {
     pub mod lcs;
     
     pub mod func;
+    pub mod search;
     
     pub mod lis;
     

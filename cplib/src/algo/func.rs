@@ -1,52 +1,37 @@
-//pub fn next_permutation<T: Ord>(v: &mut [T]) -> bool {
-//    let Some(i) = v.windows(2).rposition(|w| w[0] < w[1]) else { return false; };
-//    let j = v.iter().rposition(|e| e > &v[i]).unwrap();
-//    v.swap(i, j);
-//    v[i+1..].reverse();
-//    true
-//}
-
-//pub fn prev_permutation<T: Ord>(v: &mut [T]) -> bool {
-//    let Some(i) = v.windows(2).rposition(|w| w[0] > w[1]) else { return false; };
-//    let j = v.iter().rposition(|e| e < &v[i]).unwrap();
-//    v.swap(i, j);
-//    v[i+1..].reverse();
-//    true
-//}
-
-pub fn run_length<T: PartialEq>(iter: impl IntoIterator<Item = T>) -> Vec<(T, usize)> {
-    let mut res = vec![];
-    for t in iter {
-        let Some(l) = res.last_mut() else { res.push((t, 1)); continue; };
-        if t == l.0 { l.1 += 1; } else { res.push((t, 1)); }
-    }
-    res
+pub fn next_permutation<T: Ord>(v: &mut [T]) -> bool {
+   let Some(i) = v.windows(2).rposition(|w| w[0] < w[1]) else { return false; };
+   let j = v.iter().rposition(|e| e > &v[i]).unwrap();
+   v.swap(i, j);
+   v[i+1..].reverse();
+   true
 }
 
-// /// `prefix[i] = fold(0..i)`
-// pub fn prefix_fold<T, U>(iter: impl IntoIterator<Item = U>, init: T, mut f: impl FnMut(&T, U) -> T) -> Vec<T> {
-//     let mut res = vec![init];
-//     for u in iter { res.push(f(res.last().unwrap(), u)); }
-//     res
-// }
+pub fn prev_permutation<T: Ord>(v: &mut [T]) -> bool {
+   let Some(i) = v.windows(2).rposition(|w| w[0] > w[1]) else { return false; };
+   let j = v.iter().rposition(|e| e < &v[i]).unwrap();
+   v.swap(i, j);
+   v[i+1..].reverse();
+   true
+}
 
+pub fn minmax<T: PartialOrd>(x: T, y: T) -> (T, T) { if x < y {(x, y)} else {(y, x)} }
 
-// /// `suffix[i] = fold(i..)`
-// pub fn suffix_fold<T, U>(iter_rev: impl IntoIterator<Item = U>, init: T, mut f: impl FnMut(&T, U) -> T) -> Vec<T> {
-//     let mut res = vec![init];
-//     for u in iter_rev { res.push(f(res.last().unwrap(), u)); }
-//     res.reverse();
-//     res
-// }
+pub fn run_length<T: PartialEq>(iter: impl IntoIterator<Item = T>) -> Vec<(T, usize, usize)> {
+    iter.into_iter().enumerate().fold(vec![], |mut v, (i, t)| {
+        if let Some(r) = v.last_mut() && t == r.0 { r.2 += 1; } else { v.push((t, i, i+1)); }
+        v
+    })
+}
 
 
 
 #[macro_export]
-/// `inf` に対して `2*inf-2` が表現可能か気を付ける。
+/// `high` に対して `2*high - 2` が表現可能か気を付ける。
 macro_rules! binary_search {
-    ($low:expr, $high:expr) => {
-        if 1<$high.wrapping_sub($low) { Some($high.wrapping_add($low)/2) } else { None }
-    }
+    ($low:expr, $high:expr) => {{
+        let (l, h) = ($low, $high);
+        if 1 < h.wrapping_sub(l) { Some(h.wrapping_add(l)/2) } else { None }
+    }}
 }
 
 
@@ -64,5 +49,11 @@ mod tests {
                 assert_eq!(ng, target);
             }
         }
+    }
+
+    #[test]
+    fn test_run_length() {
+        assert_eq!(super::run_length(Vec::<i32>::new()), vec![]);
+        assert_eq!(super::run_length([1, 1, 2, 3, 3, 3, 1]), vec![(1, 0, 2), (2, 2, 3), (3, 3, 6), (1, 6, 7)]);
     }
 }
